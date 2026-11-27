@@ -438,6 +438,10 @@
 
       <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
         <div class="md:col-span-5 space-y-2.5">
+          <div id="imgDropZone" class="cursor-pointer bg-slate-950 hover:bg-slate-900/80 border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-lg p-3 text-center transition">
+            <p class="text-xs font-medium text-slate-200">Click to Upload, Drag &amp; Drop, or Paste (Ctrl+V) Image</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">PNG, JPG, WEBP engineering drawing or sketch</p>
+          </div>
           <div id="imgPreviewWrap" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-2 flex items-center gap-3">
             <img id="imgPreview" alt="Uploaded drawing preview" class="max-h-28 max-w-full h-auto rounded border border-slate-700 object-contain" />
             <span id="imgNameLabel" class="text-xs text-slate-300 truncate"></span>
@@ -1896,21 +1900,52 @@ End Sub`;
     let uploadedImgBase64 = '';
     let uploadedImgMime = '';
 
-    document.getElementById('imgUploadInput').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
+    function handleImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('Please select a valid image file (PNG, JPG, WEBP)');
+        return;
+      }
       uploadedImgMime = file.type || 'image/png';
       const reader = new FileReader();
       reader.onload = (ev) => {
         const dataUrl = ev.target.result;
         uploadedImgBase64 = dataUrl.split(',')[1];
         document.getElementById('imgPreview').src = dataUrl;
-        document.getElementById('imgNameLabel').textContent = file.name;
+        document.getElementById('imgNameLabel').textContent = file.name || 'pasted-image.png';
         document.getElementById('imgPreviewWrap').classList.remove('hidden');
         document.getElementById('clearImgBtn').classList.remove('hidden');
-        showToast(`Loaded image ${file.name}`);
+        showToast(`Loaded image ${file.name || 'from clipboard'}`);
       };
       reader.readAsDataURL(file);
+    }
+
+    const imgUploadInput = document.getElementById('imgUploadInput');
+    const imgDropZone = document.getElementById('imgDropZone');
+    imgUploadInput.addEventListener('change', (e) => {
+      if (e.target.files[0]) handleImageFile(e.target.files[0]);
+    });
+    imgDropZone.addEventListener('click', () => imgUploadInput.click());
+    imgDropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      imgDropZone.classList.add('border-blue-500');
+    });
+    imgDropZone.addEventListener('dragleave', () => {
+      imgDropZone.classList.remove('border-blue-500');
+    });
+    imgDropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      imgDropZone.classList.remove('border-blue-500');
+      if (e.dataTransfer.files[0]) handleImageFile(e.dataTransfer.files[0]);
+    });
+    document.getElementById('jsonConvInput').addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          handleImageFile(item.getAsFile());
+          break;
+        }
+      }
     });
 
     document.getElementById('clearImgBtn').addEventListener('click', () => {
