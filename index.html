@@ -50,6 +50,22 @@
     body[data-theme="light"] .text-slate-400 { color: #475569 !important; }
     body[data-theme="light"] #vbaOutputPre { background-color: #0f172a; color: #e2e8f0; border-radius: 0.5rem; padding: 1rem; }
     body[data-theme="light"] #jsonConvOutput { background-color: #0f172a !important; color: #6ee7b7 !important; }
+    /* Line-number gutter & print styles */
+    .vba-line { display: flex; }
+    .vba-ln {
+      user-select: none;
+      width: 3.2em;
+      padding-right: 0.9em;
+      text-align: right;
+      color: #475569;
+      flex-shrink: 0;
+    }
+    .vba-lc { flex: 1; white-space: pre; }
+    @media print {
+      header, #leftColumn, #vbaTabBar, #tab-script, #secTroubleshoot, #secCommands, #toast { display: none !important; }
+      body { background: #ffffff !important; color: #0f172a !important; }
+      #rightColumn, #vbaScriptSection, #tab-params { display: block !important; width: 100% !important; border: none !important; background: #ffffff !important; color: #0f172a !important; }
+    }
   </style>
 </head>
 <body data-theme="slate" class="min-h-screen flex flex-col">
@@ -66,7 +82,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-base font-semibold text-white tracking-tight">SW MacroForge</h1>
-            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30">Preview</span>
+            <span id="liveStatusPill" class="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"><span id="liveStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span id="liveStatusText">Offline Ready</span></span>
           </div>
           <p class="text-xs text-slate-400 hidden sm:block">Any Design Data &rarr; Troubleshooted SolidWorks VBA Macro</p>
         </div>
@@ -105,6 +121,25 @@
     <button id="toastCloseBtn" type="button" class="ml-1 text-slate-400 hover:text-white text-sm leading-none shrink-0">&times;</button>
   </div>
 
+  <!-- How to Run in SolidWorks Modal -->
+  <div id="howToRunModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-5 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-white">How to Run This Macro in SolidWorks</h2>
+        <button id="closeHowToBtn" type="button" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
+      </div>
+      <ol class="list-decimal list-inside space-y-2 text-xs text-slate-300 leading-relaxed">
+        <li>Click <strong>Copy</strong> (top-right of the VBA Script box) or <strong>Download .bas</strong>.</li>
+        <li>In SolidWorks, go to <strong>Tools &rarr; Macro &rarr; New...</strong> (save as <code class="text-cyan-300">.swp</code>) to open the VBA Editor.</li>
+        <li>Select all default code (<code class="text-cyan-300">Ctrl+A</code>), paste your macro (<code class="text-cyan-300">Ctrl+V</code>), and press <strong>F5</strong> to run.</li>
+        <li>If SolidWorks stops with a message, copy the popup or take a screenshot and drop it into <strong>2. Troubleshoot &amp; Upgrade Macro</strong>.</li>
+      </ol>
+      <div class="pt-2 flex justify-end">
+        <button id="okHowToBtn" type="button" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-500 text-white">Got it</button>
+      </div>
+    </div>
+  </div>
+
   <!-- AI Settings Modal -->
   <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-5 shadow-2xl">
@@ -140,23 +175,26 @@
   </div>
 
   <!-- Main Workspace -->
-  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5 grid grid-cols-1 md:grid-cols-12 gap-5">
-
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div id="leftColumn" class="lg:col-span-5 flex flex-col gap-5">
     <!-- LEFT COLUMN: Input & Controls -->
-    <section class="md:col-span-4 md:order-1 flex flex-col gap-4">
+    <section id="secDesignInput" class="flex flex-col gap-4">
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col gap-3 shadow-lg">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-semibold text-white">1. Design Data Input</h2>
             <p class="text-xs text-slate-400">Paste JSON, CSV, YAML, or upload any spec file</p>
           </div>
-          <label class="cursor-pointer px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
+          <div class="flex items-center gap-1.5">
+            <button id="exportJsonSpecBtn" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition">Export .json</button>
+            <label class="cursor-pointer px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
             <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
             </svg>
             <span>Upload File</span>
             <input id="fileUploadInput" type="file" accept=".json,.csv,.txt,.yaml,.yml,.xml,.ini,.md" class="hidden" />
           </label>
+          </div>
         </div>
 
         <!-- Sample Presets -->
@@ -197,6 +235,7 @@
           <span id="validationText" class="text-emerald-300 font-medium">Detected JSON &middot; 17 fields parsed</span>
           <span id="detectedFormatBadge" class="text-[10px] uppercase tracking-wider font-semibold text-emerald-400">JSON</span>
         </div>
+        <div id="sanityWarnBar" class="hidden px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 space-y-0.5"></div>
 
         <!-- Code/Data Textarea -->
         <textarea id="designInput" rows="13" spellcheck="false" class="mono w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-blue-500 resize-y"></textarea>
@@ -266,12 +305,66 @@
       </div>
     </section>
 
+
     <!-- RIGHT COLUMN: Output Code, Schematic & Troubleshooter -->
-    <section class="md:col-span-8 md:order-2 flex flex-col">
+
+    <!-- ROW 1 LEFT: IMAGE / FREE-STYLE -> JSON SPEC CONVERTER -->
+    <section id="secConverter" class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-white">2. Image / Free-Style Text &rarr; JSON</h2>
+          <p class="text-xs text-slate-400">Upload/paste a drawing image or type free-style dimensions</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="cursor-pointer px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            <span>Upload Image</span>
+            <input id="imgUploadInput" type="file" accept="image/*" class="hidden" />
+          </label>
+          <button id="clearImgBtn" type="button" class="hidden px-2 py-1 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700">Clear</button>
+          <button type="button" data-collapse="convBody" class="collapse-btn px-2 py-1 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Collapse</button>
+        </div>
+      </div>
+
+      <div id="convBody" class="flex flex-col gap-3">
+      <div id="imgDropZone" class="cursor-pointer bg-slate-950 hover:bg-slate-900/80 border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-lg p-2.5 text-center transition">
+        <p class="text-xs font-medium text-slate-200">Click, Drag &amp; Drop, or Paste (Ctrl+V) Drawing Image</p>
+        <p class="text-[11px] text-slate-400">PNG, JPG, WEBP engineering drawing or sketch</p>
+      </div>
+      <div id="imgPreviewWrap" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-2 flex items-center gap-3">
+        <img id="imgPreview" alt="Uploaded drawing preview" class="max-h-20 max-w-full h-auto rounded border border-slate-700 object-contain" />
+        <span id="imgNameLabel" class="text-xs text-slate-300 truncate"></span>
+      </div>
+
+      <textarea id="jsonConvInput" rows="3" placeholder="Or describe your part in free-style text (e.g., Width 150, length 200, thickness 25, counterbore on 4 corners edge TYP 25mm 20*10)..." class="mono w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"></textarea>
+
+      <button id="convertToJsonBtn" type="button" class="w-full py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">
+        Convert Image / Text to JSON Script
+      </button>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold text-slate-300">Extracted Spec</span>
+          <div class="inline-flex rounded-md bg-slate-800 p-0.5 border border-slate-700">
+            <button id="convFormatJsonBtn" type="button" class="px-2 py-0.5 text-[11px] font-medium rounded bg-blue-600 text-white">JSON</button>
+            <button id="convFormatFreeBtn" type="button" class="px-2 py-0.5 text-[11px] font-medium rounded text-slate-300 hover:text-white">Free-Style</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="copyJsonBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Copy</button>
+          <button id="useJsonBtn" type="button" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white">Send to Design Input &amp; Generate VBA</button>
+        </div>
+      </div>
+      <pre id="jsonConvOutput" class="mono flex-1 min-h-[110px] max-h-[180px] overflow-auto bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-emerald-300 whitespace-pre">{}</pre>
+          </div>
+    </section>
+
+    </div>
+    <div id="rightColumn" class="lg:col-span-7 flex flex-col gap-5">
+    <section id="vbaScriptSection" class="flex flex-col">
       <div class="bg-slate-900 border border-slate-800 rounded-xl flex flex-col flex-1 shadow-lg overflow-hidden">
 
         <!-- Output Tabs Header -->
-        <div class="border-b border-slate-800 px-4 pt-3 flex flex-wrap items-center justify-between gap-2 bg-slate-900/60">
+        <div id="vbaTabBar" class="border-b border-slate-800 px-4 pt-3 flex flex-wrap items-center justify-between gap-2 bg-slate-900/60">
           <div class="flex items-center gap-1" role="tablist">
             <button type="button" data-tab="script" class="tab-btn px-3 py-2 text-xs font-semibold border-b-2 border-blue-500 text-white transition">
               VBA Script
@@ -279,16 +372,12 @@
             <button type="button" data-tab="params" class="tab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
               Detected Parameters &amp; Preview
             </button>
-            <button type="button" data-tab="troubleshoot" class="tab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition flex items-center gap-1.5">
-              <span>Troubleshoot Error</span>
-              <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-            </button>
-            <button type="button" data-tab="commands" class="tab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition flex items-center gap-1.5">
-              <span>SW API Commands</span>
-              <span id="cmdCountBadge" class="px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-300 text-[10px] font-semibold">80</span>
-            </button>
+
+
           </div>
           <div class="pb-2 flex items-center gap-2">
+            <button id="runLiveSwBtn" type="button" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm">Run Live in SW</button>
+            <button id="howToRunBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition">How to Run in SW</button>
             <button id="downloadBasBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1 transition">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -333,8 +422,14 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <!-- 2D Schematic Preview -->
             <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-col items-center justify-center">
-              <div class="w-full flex items-center justify-between mb-2">
-                <span class="text-xs font-semibold text-slate-300">2D Geometry Preview</span>
+              <div class="w-full flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-semibold text-slate-300">Part Preview</span>
+                  <div class="inline-flex rounded-md bg-slate-800 p-0.5 border border-slate-700">
+                    <button id="previewIsoBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded bg-blue-600 text-white">3D Iso</button>
+                    <button id="preview2dBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">2D Top</button>
+                  </div>
+                </div>
                 <span id="schematicDimLabel" class="text-[11px] text-cyan-400 font-mono">OD 720 &times; ID 480 mm</span>
               </div>
               <svg id="schematicSvg" viewBox="-400 -400 800 800" class="w-full max-w-[280px] h-auto"></svg>
@@ -344,7 +439,7 @@
             <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
               <div class="flex items-center justify-between mb-2">
                 <h3 class="text-xs font-semibold text-slate-300">Parsed Part Metadata</h3>
-                <span id="estimatedMassBadge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Est. Mass: -- kg</span>
+                <div class="flex items-center gap-1.5"><span id="estimatedMassBadge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Est. Mass: -- kg</span><button id="printSpecBtn" type="button" class="px-2 py-0.5 text-[11px] font-medium rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700">Print Spec PDF</button></div>
               </div>
               <div id="parsedMetaGrid" class="grid grid-cols-2 gap-2 text-xs"></div>
             </div>
@@ -357,117 +452,97 @@
           </div>
         </div>
 
-        <!-- TAB 3: TROUBLESHOOT ERROR -->
-        <div id="tab-troubleshoot" class="tab-panel hidden flex-1 p-4 overflow-auto space-y-4">
-          <div class="bg-amber-500/10 border border-amber-500/25 rounded-xl p-3 text-xs text-amber-200">
-            Paste any SolidWorks VBA error message or <code class="text-amber-100">Debug.Print</code> output below to diagnose the root cause and get a fix.
-          </div>
-
-          <div class="flex flex-wrap gap-1.5">
-            <span class="text-[11px] text-slate-400 mr-1 self-center">Common errors:</span>
-            <button type="button" class="err-chip px-2 py-1 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Error #91: Object variable or With block variable not set at Base Flange extrusion">Error #91 (Object Not Set)</button>
-            <button type="button" class="err-chip px-2 py-1 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Could not select 'Top Plane'. Check plane names in your template.">Plane Selection Failed</button>
-            <button type="button" class="err-chip px-2 py-1 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Default Part template is not configured in SolidWorks">Missing Part Template</button>
-            <button type="button" class="err-chip px-2 py-1 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Hole Group B cut failed: Could not select top face">Face Selection Missed</button>
-          </div>
-
-          <textarea id="errorInput" rows="4" placeholder="Paste SolidWorks error message here..." class="mono w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"></textarea>
-
-          <button id="diagnoseBtn" type="button" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition">
-            Diagnose &amp; Suggest Fix
-          </button>
-
-          <div id="diagnosisResult" class="hidden bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2 text-xs">
-            <div class="flex items-center justify-between">
-              <h4 id="diagTitle" class="font-semibold text-amber-300">Diagnosis</h4>
-              <span id="diagBadge" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">SOLVED</span>
-            </div>
-            <p id="diagCause" class="text-slate-300 leading-relaxed"></p>
-            <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 space-y-2.5">
-              <div>
-                <p class="text-[11px] font-semibold text-slate-400 mb-1">Recommended Fix:</p>
-                <p id="diagFix" class="text-slate-200 leading-relaxed"></p>
-              </div>
-              <button id="applyFixBtn" type="button" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
-                Apply Fix &amp; Upgrade Macro
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- TAB 4: SOLIDWORKS VBA API COMMANDS LIBRARY -->
-        <div id="tab-commands" class="tab-panel hidden flex-1 p-4 overflow-auto space-y-3 max-h-[640px]">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-xs font-semibold text-white">Offline SolidWorks VBA API Command Reference</h3>
-              <p class="text-[11px] text-slate-400">Search commands from SolidWorks API Help and copy or insert directly into your macro</p>
-            </div>
-            <input id="cmdSearchInput" type="text" placeholder="Search API (e.g., Extrude, Mate, BOM, Fillet)..." class="w-full sm:w-64 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500" />
-          </div>
-          <div id="cmdCategoryBar" class="flex flex-wrap gap-1.5">
-            <button type="button" data-cat="All" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-blue-600 text-white">All</button>
-            <button type="button" data-cat="Document" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Document &amp; Units</button>
-            <button type="button" data-cat="Sketch" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Sketching</button>
-            <button type="button" data-cat="Feature" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Features &amp; Cuts</button>
-            <button type="button" data-cat="Pattern" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Patterns &amp; Fillets</button>
-            <button type="button" data-cat="SheetMetal" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Sheet Metal &amp; Weldments</button>
-            <button type="button" data-cat="Surface" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Surfaces &amp; Mold</button>
-            <button type="button" data-cat="Assembly" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Assemblies &amp; Mates</button>
-            <button type="button" data-cat="Drawing" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Drawings &amp; BOM</button>
-            <button type="button" data-cat="Traversal" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Selection &amp; Traversal</button>
-            <button type="button" data-cat="Enterprise" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Simulation, PDM &amp; Batch</button>
-            <button type="button" data-cat="Export" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Properties &amp; Export</button>
-          </div>
-          <div id="cmdListContainer" class="space-y-2.5"></div>
-        </div>
-
       </div>
     </section>
 
 
-    <!-- BOTTOM FULL-WIDTH SECTION: IMAGE / FREE-STYLE -> JSON SPEC CONVERTER -->
-    <section class="md:col-span-12 md:order-3 bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg space-y-3">
+
+
+
+    <!-- ROW 1 RIGHT: TROUBLESHOOT & UPGRADE MACRO -->
+    <section id="secTroubleshoot" class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 class="text-sm font-semibold text-white">2. Image or Free-Style Text &rarr; JSON Spec Converter</h2>
-          <p class="text-xs text-slate-400">Upload a drawing/sketch image (uses Gemini Vision in AI Mode) or type free-style dimensions to generate a clean JSON spec</p>
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-semibold text-white">4. Troubleshoot &amp; Upgrade Macro</h2>
+          <span class="w-2 h-2 rounded-full bg-amber-400"></span>
         </div>
         <div class="flex items-center gap-2">
-          <label class="cursor-pointer px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
-            <span>Upload Drawing / Image</span>
-            <input id="imgUploadInput" type="file" accept="image/*" class="hidden" />
+          <label class="cursor-pointer px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            <span>Upload Error Screenshot</span>
+            <input id="errImgUploadInput" type="file" accept="image/*" class="hidden" />
           </label>
-          <button id="clearImgBtn" type="button" class="hidden px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700">Clear Image</button>
+          <button id="clearErrImgBtn" type="button" class="hidden px-2 py-1 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700">Clear</button>
+          <button type="button" data-collapse="trbBody" class="collapse-btn px-2 py-1 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Collapse</button>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
-        <div class="md:col-span-5 space-y-2.5">
-          <div id="imgDropZone" class="cursor-pointer bg-slate-950 hover:bg-slate-900/80 border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-lg p-3 text-center transition">
-            <p class="text-xs font-medium text-slate-200">Click to Upload, Drag &amp; Drop, or Paste (Ctrl+V) Image</p>
-            <p class="text-[11px] text-slate-400 mt-0.5">PNG, JPG, WEBP engineering drawing or sketch</p>
-          </div>
-          <div id="imgPreviewWrap" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-2 flex items-center gap-3">
-            <img id="imgPreview" alt="Uploaded drawing preview" class="max-h-28 max-w-full h-auto rounded border border-slate-700 object-contain" />
-            <span id="imgNameLabel" class="text-xs text-slate-300 truncate"></span>
-          </div>
-          <textarea id="jsonConvInput" rows="5" placeholder="Describe your part in free-style text (e.g., Circular flange OD 500mm, bore 200mm, thickness 20mm, 12 holes dia 11mm pcd 440mm, material SS 316)..." class="mono w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"></textarea>
-          <button id="convertToJsonBtn" type="button" class="w-full py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">
-            Convert Image / Text to JSON Script
-          </button>
-        </div>
-
-        <div class="md:col-span-7 flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-300">Generated JSON Script</span>
-            <div class="flex items-center gap-2">
-              <button id="copyJsonBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Copy JSON</button>
-              <button id="useJsonBtn" type="button" class="px-3 py-1 text-[11px] font-semibold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white">Send to Design Input &amp; Generate VBA</button>
-            </div>
-          </div>
-          <pre id="jsonConvOutput" class="mono flex-1 min-h-[150px] max-h-[240px] overflow-auto bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-emerald-300 whitespace-pre">{}</pre>
-        </div>
+      <div id="trbBody" class="flex flex-col gap-3">
+      <div id="errImgDropZone" class="cursor-pointer bg-slate-950 hover:bg-slate-900/80 border-2 border-dashed border-slate-700 hover:border-amber-500 rounded-lg p-2.5 text-center transition">
+        <p class="text-xs font-medium text-slate-200">Click, Drag &amp; Drop, or Paste (Ctrl+V) Error Screenshot</p>
+        <p class="text-[11px] text-slate-400">Or paste SolidWorks error text below (Offline &amp; AI Mode)</p>
       </div>
+      <div id="errImgPreviewWrap" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-2 flex items-center gap-3">
+        <img id="errImgPreview" alt="Error screenshot preview" class="max-h-20 max-w-full h-auto rounded border border-slate-700 object-contain" />
+        <span id="errImgNameLabel" class="text-xs text-slate-300 truncate"></span>
+      </div>
+
+      <div class="flex flex-wrap gap-1.5">
+        <button type="button" class="err-chip px-2 py-0.5 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Error #91: Object variable or With block variable not set at Base Flange extrusion">Error #91</button>
+        <button type="button" class="err-chip px-2 py-0.5 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Could not select 'Top Plane'. Check plane names in your template.">Plane Failed</button>
+        <button type="button" class="err-chip px-2 py-0.5 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Default Part template is not configured in SolidWorks">Missing Template</button>
+        <button type="button" class="err-chip px-2 py-0.5 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Hole Group B cut failed: Could not select top face">Face Missed</button>
+      </div>
+
+      <textarea id="errorInput" rows="3" placeholder="Paste SolidWorks VBA error message or Debug.Print output here..." class="mono w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"></textarea>
+
+      <button id="diagnoseBtn" type="button" class="w-full py-2 px-4 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition">
+        Diagnose Error &amp; Find Fix
+      </button>
+
+      <div id="diagnosisResult" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2 text-xs">
+        <div class="flex items-center justify-between">
+          <h4 id="diagTitle" class="font-semibold text-amber-300">Diagnosis</h4>
+          <span id="diagBadge" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">READY</span>
+        </div>
+        <p id="diagCause" class="text-slate-300 leading-relaxed"></p>
+        <div class="bg-slate-900 border border-slate-800 rounded p-2">
+          <p class="text-[10px] uppercase tracking-wider font-semibold text-cyan-400 mb-0.5">Free-Style Change Needed:</p>
+          <p id="diagFix" class="text-slate-200 leading-relaxed"></p>
+        </div>
+        <button id="applyFixBtn" type="button" class="w-full py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+          Apply Fix &amp; Update JSON + VBA Macro
+        </button>
+      </div>
+          </div>
+    </section>
+
+    </div>
+    <!-- ROW 3: SW API COMMANDS (MAIN PAGE FULL-WIDTH COMPACT GRID) -->
+    <section id="secCommands" class="lg:col-span-12 bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-semibold text-white">5. SolidWorks VBA API Commands (Offline)</h2>
+          <span id="cmdCountBadge" class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[11px] font-semibold">80</span>
+        </div>
+        <div class="flex items-center gap-1.5"><input id="cmdSearchInput" type="text" placeholder="Search 80 SW API commands (e.g., Extrude, Mate, BOM, Fillet)..." class="w-full sm:w-72 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500" /><button type="button" data-collapse="cmdBody" class="collapse-btn px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Collapse</button></div>
+      </div>
+      <div id="cmdBody" class="space-y-3">
+      <div id="cmdCategoryBar" class="flex flex-wrap gap-1.5">
+        <button type="button" data-cat="All" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-blue-600 text-white">All</button>
+        <button type="button" data-cat="Document" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Document &amp; Units</button>
+        <button type="button" data-cat="Sketch" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Sketching</button>
+        <button type="button" data-cat="Feature" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Features &amp; Cuts</button>
+        <button type="button" data-cat="Pattern" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Patterns &amp; Fillets</button>
+        <button type="button" data-cat="SheetMetal" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Sheet Metal &amp; Weldments</button>
+        <button type="button" data-cat="Surface" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Surfaces &amp; Mold</button>
+        <button type="button" data-cat="Assembly" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Assemblies &amp; Mates</button>
+        <button type="button" data-cat="Drawing" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Drawings &amp; BOM</button>
+        <button type="button" data-cat="Traversal" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Selection &amp; Traversal</button>
+        <button type="button" data-cat="Enterprise" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Simulation, PDM &amp; Batch</button>
+        <button type="button" data-cat="Export" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Properties &amp; Export</button>
+      </div>
+      <div id="cmdListContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[420px] overflow-auto pr-1"></div>
+          </div>
     </section>
 
   </main>
@@ -889,7 +964,9 @@ Fillet 5mm and chamfer 0.5mm`
       lines.push(``);
       lines.push(`' ============================================================================`);
       lines.push(`' SolidWorks VBA Macro: ${spec.title} (${spec.partNumber}, Rev ${spec.rev})`);
-      lines.push(`' Generated by SW MacroForge (${state.mode.toUpperCase()} MODE)`);
+      const sanity = runEngineeringSanityChecks(spec);
+      lines.push(`' Generated by SW MacroForge (${state.mode.toUpperCase()} MODE) | ${new Date().toISOString().slice(0,16).replace('T',' ')}`);
+      lines.push(`' Pre-Flight Audit: ${sanity.warnings.length === 0 ? 'PASSED' : sanity.warnings.length + ' WARNING(S)'} | Author: ${spec.drawn}`);
       if (instr) lines.push(`' Custom Instruction: ${instr}`);
       lines.push(`' ============================================================================`);
       lines.push(``);
@@ -944,6 +1021,10 @@ Fillet 5mm and chamfer 0.5mm`
         lines.push(`    swCustProp.Add3 "MaterialSpec", swCustomInfoText, "${spec.material}", swCustomPropertyReplaceValue`);
         lines.push(`    swCustProp.Add3 "DrawnBy", swCustomInfoText, "${spec.drawn}", swCustomPropertyReplaceValue`);
         lines.push(`    swCustProp.Add3 "Date", swCustomInfoText, "${spec.date}", swCustomPropertyReplaceValue`);
+        lines.push(`    swCustProp.Add3 "ToleranceStandard", swCustomInfoText, "ISO 2768-m", swCustomPropertyReplaceValue`);
+        if (spec.notes && spec.notes.length > 0) {
+          lines.push(`    swCustProp.Add3 "DesignNotes", swCustomInfoText, "${String(spec.notes[0]).replace(/"/g, "'")}", swCustomPropertyReplaceValue`);
+        }
         lines.push(``);
       }
 
@@ -1177,14 +1258,148 @@ Fillet 5mm and chamfer 0.5mm`
         codePart = codePart.replace(/\b(Double|Long|String|Boolean|Variant)\b/g, '<span class="vba-type">$1</span>');
         codePart = codePart.replace(/\b(SldWorks\.SldWorks|SldWorks\.ModelDoc2|SldWorks\.PartDoc|SldWorks\.AssemblyDoc|SldWorks\.DrawingDoc|SldWorks\.SketchManager|SldWorks\.FeatureManager|SldWorks\.CustomPropertyManager|SldWorks\.Feature|SldWorks\.SelectionMgr|FeatureExtrusion2|FeatureCut4|FeatureRevolve2|FeatureFillet3|FeatureChamfer|FeatureCircularPattern4|FeatureLinearPattern4|HoleWizard5|SelectByID2|CreateCircleByRadius|CreateCenterRectangle|CreateLine|CreateArc|CreatePolygon|CreateSlot|InsertSketch|ViewZoomtofit2|ForceRebuild3|EditRebuild3|AddComponent5|AddMate5|CreateDrawViewFromModelView3|InsertBomTable4|SetMaterialPropertyName2|SaveAs|Add3|InsertProtrusionBlend|InsertProtrusionSwept4|InsertFeatureShell|InsertRib2|InsertDraft|FeatureMirror|InsertRefPlane|InsertAxis2|GetEquationMgr|AddConfiguration3|GetMassProperties2|InsertSheetMetalBaseFlange2|InsertSheetMetalEdgeFlange|ExportFlatPatternView|InsertStructuralWeldment4|SetSuppression2|ReplaceComponents2|ToolsCheckInterference2|AddDimension2|InsertBalloon2|CreateSectionViewAt5|CreateDetailViewAt4|SetupSheet5|GetSelectedObject6|FirstFeature|GetNextFeature|GetBodies2|SldWorks\.EquationMgr|SketchFillet2|InsertHelix|InsertOffsetSurface|InsertSewRefSurface|InsertTrimSurface|InsertPartingLine|CreateExplodedView|GetPackAndGo|SavePackAndGo|InsertGtol|InsertWeldSymbol3|InsertSurfaceFinishSymbol3|InsertRevisionTable2|GetExportFileData)\b/g, '<span class="vba-api">$1</span>');
         return codePart + cmtPart;
-      }).join('\n');
+      }).map((htmlLine, idx) => `<div class="vba-line"><span class="vba-ln">${idx + 1}</span><span class="vba-lc">${htmlLine || ' '}</span></div>`).join('');
     }
 
     // =========================================================================
     // 2D SCHEMATIC & PARAMETER CARDS RENDERER
     // =========================================================================
-    function renderParamsAndSchematic(spec) {
+    let previewMode = 'iso';
+
+    function isoPt(x, y, z) {
+      const cos30 = 0.8660254;
+      const sin30 = 0.5;
+      return [(x - y) * cos30, (x + y) * sin30 - z];
+    }
+
+    function renderIsoSvg(spec) {
+      let svg = '';
       if (spec.shape === 'CIRCULAR') {
+        const rOut = spec.od / 2;
+        const rIn = spec.bore / 2;
+        const thk = Math.max(spec.thk, 5);
+        const s = 260 / Math.max(rOut, thk, 20);
+        const R = rOut * s;
+        const r = rIn * s;
+        const Z = Math.min(thk * s, 140);
+
+        const ellipsePath = (rad, zOff) => {
+          const pts = [];
+          for (let i = 0; i <= 48; i++) {
+            const a = (i / 48) * Math.PI * 2;
+            const [px, py] = isoPt(rad * Math.cos(a), rad * Math.sin(a), zOff);
+            pts.push(`${i === 0 ? 'M' : 'L'} ${px.toFixed(1)} ${py.toFixed(1)}`);
+          }
+          return pts.join(' ') + ' Z';
+        };
+
+        // Side wall cylinder shell (front half)
+        const sidePts = [];
+        for (let i = 0; i <= 24; i++) {
+          const a = (i / 24) * Math.PI + Math.PI * 0.25;
+          const [px, py] = isoPt(R * Math.cos(a), R * Math.sin(a), Z / 2);
+          sidePts.push([px, py]);
+        }
+        const [pL1x, pL1y] = isoPt(R * Math.cos(Math.PI * 0.25), R * Math.sin(Math.PI * 0.25), -Z / 2);
+        const [pR1x, pR1y] = isoPt(R * Math.cos(Math.PI * 1.25), R * Math.sin(Math.PI * 1.25), -Z / 2);
+        svg += `<path d="${ellipsePath(R, -Z / 2)}" fill="#0f172a" stroke="#1e3a5f" stroke-width="1.5" />`;
+        svg += `<path d="M ${pL1x.toFixed(1)} ${pL1y.toFixed(1)} L ${sidePts[0][0].toFixed(1)} ${sidePts[0][1].toFixed(1)} ` +
+          sidePts.map(p => `L ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ') +
+          ` L ${pR1x.toFixed(1)} ${pR1y.toFixed(1)} Z" fill="#162235" stroke="#38bdf8" stroke-width="1.5" />`;
+
+        // Top ring face
+        svg += `<path d="${ellipsePath(R, Z / 2)}" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" />`;
+        if (r > 0) {
+          svg += `<path d="${ellipsePath(r, -Z / 2)}" fill="#020617" stroke="#334155" stroke-width="1.2" stroke-dasharray="4 3" />`;
+          svg += `<path d="${ellipsePath(r, Z / 2)}" fill="#020617" stroke="#60a5fa" stroke-width="2" />`;
+        }
+
+        // Pockets on top face
+        if (spec.pockets && spec.pockets.n) {
+          const p = spec.pockets;
+          for (let i = 0; i < p.n; i++) {
+            const cA = (i * 2 * Math.PI) / p.n;
+            const halfS = (Math.PI / p.n) - (p.rib / (2 * p.rin));
+            const r1 = p.rin * s, r2 = p.rout * s;
+            const pts = [];
+            for (let k = 0; k <= 6; k++) {
+              const a = (cA - halfS) + (k / 6) * (2 * halfS);
+              pts.push(isoPt(r2 * Math.cos(a), r2 * Math.sin(a), Z / 2));
+            }
+            for (let k = 6; k >= 0; k--) {
+              const a = (cA - halfS) + (k / 6) * (2 * halfS);
+              pts.push(isoPt(r1 * Math.cos(a), r1 * Math.sin(a), Z / 2));
+            }
+            svg += `<polygon points="${pts.map(pt => pt.map(v => v.toFixed(1)).join(',')).join(' ')}" fill="#0f172a" stroke="#94a3b8" stroke-width="1.3" />`;
+          }
+        }
+
+        // Holes on top face
+        if (spec.holes) {
+          spec.holes.forEach((h, idx) => {
+            const pcdR = (h.pcd / 2) * s;
+            const hr = Math.max((h.dia / 2) * s, 3);
+            const color = idx === 0 ? '#34d399' : '#fbbf24';
+            const count = Array.isArray(h.angles) ? h.angles.length : h.qty;
+            for (let i = 0; i < count; i++) {
+              const deg = Array.isArray(h.angles) ? h.angles[i] : ((h.start || 0) + i * (h.step || 360 / count));
+              const rad = (deg * Math.PI) / 180;
+              const [hx, hy] = isoPt(pcdR * Math.cos(rad), pcdR * Math.sin(rad), Z / 2);
+              svg += `<ellipse cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" rx="${hr.toFixed(1)}" ry="${(hr * 0.58).toFixed(1)}" fill="#020617" stroke="${color}" stroke-width="1.4" />`;
+            }
+          });
+        }
+        svg += `<text x="0" y="290" text-anchor="middle" fill="#38bdf8" font-size="22" font-family="monospace">ISO · OD ${spec.od} · THK ${spec.thk} mm</text>`;
+      } else {
+        const W = spec.width, H = spec.height, T = Math.max(spec.thk, 5);
+        const s = 280 / Math.max(W, H, T, 20);
+        const hw = (W * s) / 2, hh = (H * s) / 2, Z = Math.min(T * s, 120);
+
+        const t1 = isoPt(-hw, -hh, Z / 2), t2 = isoPt(hw, -hh, Z / 2), t3 = isoPt(hw, hh, Z / 2), t4 = isoPt(-hw, hh, Z / 2);
+        const b2 = isoPt(hw, -hh, -Z / 2), b3 = isoPt(hw, hh, -Z / 2), b4 = isoPt(-hw, hh, -Z / 2);
+        const poly = (pts) => pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ');
+
+        // Right face & Front face
+        svg += `<polygon points="${poly([t2, t3, b3, b2])}" fill="#162235" stroke="#38bdf8" stroke-width="1.8" />`;
+        svg += `<polygon points="${poly([t4, t3, b3, b4])}" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8" />`;
+        // Top face
+        svg += `<polygon points="${poly([t1, t2, t3, t4])}" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" />`;
+
+        if (spec.holeQty === 4) {
+          const hx = (W / 2 - spec.holeInset) * s;
+          const hy = (H / 2 - spec.holeInset) * s;
+          const hr = Math.max((spec.holeDia / 2) * s, 4);
+          [[-hx,-hy],[hx,-hy],[hx,hy],[-hx,hy]].forEach(([x,y]) => {
+            const [px, py] = isoPt(x, y, Z / 2);
+            if (spec.cbDia > 0) {
+              const cbr = Math.max((spec.cbDia / 2) * s, hr + 4);
+              svg += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${cbr.toFixed(1)}" ry="${(cbr * 0.58).toFixed(1)}" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="3 2" />`;
+            }
+            svg += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${hr.toFixed(1)}" ry="${(hr * 0.58).toFixed(1)}" fill="#020617" stroke="#34d399" stroke-width="1.8" />`;
+          });
+        }
+        svg += `<text x="0" y="280" text-anchor="middle" fill="#38bdf8" font-size="22" font-family="monospace">ISO · ${spec.width} × ${spec.height} × ${spec.thk} mm</text>`;
+      }
+      const ox = -290, oy = 240, ax = 42;
+      const [xx, xy] = isoPt(ax, 0, 0), [yx, yy] = isoPt(0, ax, 0), [zx, zy] = isoPt(0, 0, ax);
+      svg += `<g>`;
+      svg += `<line x1="${ox}" y1="${oy}" x2="${ox + xx}" y2="${oy + xy}" stroke="#f87171" stroke-width="2" />`;
+      svg += `<text x="${ox + xx + 8}" y="${oy + xy + 4}" fill="#f87171" font-size="16" font-weight="bold">X</text>`;
+      svg += `<line x1="${ox}" y1="${oy}" x2="${ox + yx}" y2="${oy + yy}" stroke="#34d399" stroke-width="2" />`;
+      svg += `<text x="${ox + yx - 16}" y="${oy + yy + 4}" fill="#34d399" font-size="16" font-weight="bold">Y</text>`;
+      svg += `<line x1="${ox}" y1="${oy}" x2="${ox + zx}" y2="${oy + zy}" stroke="#60a5fa" stroke-width="2" />`;
+      svg += `<text x="${ox + zx - 5}" y="${oy + zy - 6}" fill="#60a5fa" font-size="16" font-weight="bold">Z</text>`;
+      svg += `</g>`;
+      return svg;
+    }
+
+    function renderParamsAndSchematic(spec) {
+      if (previewMode === 'iso') {
+        schematicDimLabel.textContent = spec.shape === 'CIRCULAR'
+          ? `OD ${spec.od} × Bore ${spec.bore} × ${spec.thk} mm`
+          : `${spec.width} × ${spec.height} × ${spec.thk} mm`;
+        schematicSvg.innerHTML = renderIsoSvg(spec);
+      } else if (spec.shape === 'CIRCULAR') {
         schematicDimLabel.textContent = `OD ${spec.od} × Bore ${spec.bore} mm`;
         const maxR = Math.max(spec.od / 2, 10);
         const s = 340 / maxR;
@@ -1315,6 +1530,14 @@ Fillet 5mm and chamfer 0.5mm`
       detectedFormatBadge.className = 'text-[10px] uppercase tracking-wider font-semibold text-emerald-400';
 
       const spec = normalizeSpec(res.data);
+      const sanity = runEngineeringSanityChecks(spec);
+      const warnBar = document.getElementById('sanityWarnBar');
+      if (sanity.warnings.length > 0) {
+        warnBar.innerHTML = sanity.warnings.map(w => `<div>&#9888; ${w}</div>`).join('');
+        warnBar.classList.remove('hidden');
+      } else {
+        warnBar.classList.add('hidden');
+      }
       state.parsed = spec;
       state.vbaCode = generateVBA(spec);
       scriptMetaLabel.textContent = `${spec.partNumber} · ${spec.shape} · ${document.getElementById('optTroubleshoot').checked ? 'Troubleshooter Enabled' : 'Standard'}`;
@@ -1380,11 +1603,11 @@ Fillet 5mm and chamfer 0.5mm`
         const res = await tryModel(m);
         if (res.ok) return res.text;
         lastErr = res.error;
-        if (!/not found|no longer available|not supported|deprecated/i.test(lastErr)) break;
+        if (!/not found|no longer available|not supported|deprecated|high demand|overloaded|try again|unavailable|503/i.test(lastErr)) break;
       }
 
       // Dynamic fallback: query user's live available models from Gemini API
-      if (/not found|no longer available|not supported|deprecated/i.test(lastErr)) {
+      if (/not found|no longer available|not supported|deprecated|high demand|overloaded|try again|unavailable|503/i.test(lastErr)) {
         const listResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(state.apiKey)}`);
         if (listResp.ok) {
           const listJson = await listResp.json();
@@ -1439,6 +1662,44 @@ Fillet 5mm and chamfer 0.5mm`
     }
 
     // Download .bas
+    // =========================================================================
+    // LOCAL SOLIDWORKS BRIDGE (RUN LIVE IN SOLIDWORKS)
+    // =========================================================================
+    document.getElementById('runLiveSwBtn').addEventListener('click', async () => {
+      if (!state.parsed) {
+        showToast('Parse valid design data first');
+        return;
+      }
+      const btn = document.getElementById('runLiveSwBtn');
+      const host = window.location.hostname;
+      if (!host || host === 'localhost' || host === '127.0.0.1' || host.endsWith('github.io')) {
+        btn.disabled = true;
+        btn.textContent = 'Connecting to SW...';
+        const bridgeBase = ['http:', '', '127.0.0.1:8765'].join('/');
+        try {
+          const resp = await fetch(`${bridgeBase}/run-spec`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state.parsed)
+          });
+          const res = await resp.json();
+          if (res.ok) {
+            showToast(`Built "${res.docTitle}" live in SolidWorks!`);
+          } else {
+            document.getElementById('errorInput').value = `Step: ${res.step || 'Unknown'} | Error: ${res.error}`;
+            showToast(`SolidWorks Error at ${res.step}: ${res.error}`);
+          }
+        } catch (err) {
+          showToast('Local Bridge not detected. Start start_bridge.bat on your PC first.');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Run Live in SW';
+        }
+      } else {
+        showToast('Open your GitHub Pages link (or local index.html) with start_bridge.bat running on Windows to execute live in SolidWorks.');
+      }
+    });
+
     document.getElementById('downloadBasBtn').addEventListener('click', () => {
       const pn = state.parsed ? state.parsed.partNumber : 'SolidWorks_Macro';
       const blob = new Blob([`Attribute VB_Name = "SW_${pn.replace(/[^A-Za-z0-9_]/g, '_')}"\n` + state.vbaCode], { type: 'text/plain' });
@@ -1503,6 +1764,7 @@ Fillet 5mm and chamfer 0.5mm`
       state.mode = 'offline';
       modeOfflineBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md transition bg-blue-600 text-white shadow-sm';
       modeAiBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md transition text-slate-300 hover:text-white';
+      updateStatusPill();
       refreshAll();
     });
 
@@ -1514,6 +1776,7 @@ Fillet 5mm and chamfer 0.5mm`
         settingsModal.classList.remove('hidden');
         settingsModal.classList.add('flex');
       }
+      updateStatusPill();
       refreshAll();
     });
 
@@ -1536,6 +1799,7 @@ Fillet 5mm and chamfer 0.5mm`
       document.getElementById('apiKeyStatusText').textContent = state.apiKey ? 'Key Set' : 'API Key';
       settingsModal.classList.add('hidden');
       settingsModal.classList.remove('flex');
+      updateStatusPill();
       showToast(state.apiKey ? 'API key saved' : 'API key cleared');
     });
     document.getElementById('clearApiKeyBtn').addEventListener('click', () => {
@@ -1552,15 +1816,105 @@ Fillet 5mm and chamfer 0.5mm`
       });
     });
 
-    document.getElementById('diagnoseBtn').addEventListener('click', () => {
+    let uploadedErrImgBase64 = '';
+    let uploadedErrImgMime = '';
+    let pendingJsonPatch = null;
+
+    function handleErrImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('Please select a valid error screenshot image');
+        return;
+      }
+      uploadedErrImgMime = file.type || 'image/png';
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target.result;
+        uploadedErrImgBase64 = dataUrl.split(',')[1];
+        document.getElementById('errImgPreview').src = dataUrl;
+        document.getElementById('errImgNameLabel').textContent = file.name || 'error-screenshot.png';
+        document.getElementById('errImgPreviewWrap').classList.remove('hidden');
+        document.getElementById('clearErrImgBtn').classList.remove('hidden');
+        showToast('Loaded error screenshot');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    const errImgInput = document.getElementById('errImgUploadInput');
+    const errImgDropZone = document.getElementById('errImgDropZone');
+    errImgInput.addEventListener('change', (e) => { if (e.target.files[0]) handleErrImageFile(e.target.files[0]); });
+    errImgDropZone.addEventListener('click', () => errImgInput.click());
+    errImgDropZone.addEventListener('dragover', (e) => { e.preventDefault(); errImgDropZone.classList.add('border-amber-500'); });
+    errImgDropZone.addEventListener('dragleave', () => { errImgDropZone.classList.remove('border-amber-500'); });
+    errImgDropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      errImgDropZone.classList.remove('border-amber-500');
+      if (e.dataTransfer.files[0]) handleErrImageFile(e.dataTransfer.files[0]);
+    });
+    document.getElementById('errorInput').addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) { handleErrImageFile(item.getAsFile()); break; }
+      }
+    });
+    document.getElementById('clearErrImgBtn').addEventListener('click', () => {
+      uploadedErrImgBase64 = '';
+      uploadedErrImgMime = '';
+      errImgInput.value = '';
+      document.getElementById('errImgPreviewWrap').classList.add('hidden');
+      document.getElementById('clearErrImgBtn').classList.add('hidden');
+    });
+
+    document.getElementById('diagnoseBtn').addEventListener('click', async () => {
       const err = document.getElementById('errorInput').value.trim().toLowerCase();
       const box = document.getElementById('diagnosisResult');
       const title = document.getElementById('diagTitle');
       const cause = document.getElementById('diagCause');
       const fix = document.getElementById('diagFix');
 
+      pendingJsonPatch = null;
+      if (uploadedErrImgBase64) {
+        if (!state.apiKey || state.provider !== 'gemini') {
+          showToast('Error screenshot analysis requires a Gemini API Key');
+          settingsModal.classList.remove('hidden');
+          settingsModal.classList.add('flex');
+          return;
+        }
+        const btn = document.getElementById('diagnoseBtn');
+        btn.disabled = true;
+        btn.textContent = 'Analyzing Error Screenshot...';
+        try {
+          const diagPrompt = `You are a SolidWorks VBA troubleshooter. Analyze this error screenshot and the current Design Data JSON & VBA Macro.
+Return ONLY valid JSON with these keys:
+- "title": short error title
+- "cause": clear explanation of where the mistake happened in SolidWorks
+- "freeStyleChange": plain-English summary of what needs to change in the design or macro
+- "updatedJson": updated Design Data JSON object (or null if no design parameter change is needed)
+Current Design Data: ${designInput.value}
+Extra user error notes: ${err || 'None'}`;
+          const raw = await callGeminiWithFallback([
+            { text: diagPrompt },
+            { inlineData: { mimeType: uploadedErrImgMime, data: uploadedErrImgBase64 } }
+          ], (m) => { btn.textContent = m; });
+          const clean = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+          const res = JSON.parse(clean);
+          box.classList.remove('hidden');
+          title.textContent = res.title || 'SolidWorks Error Diagnosis';
+          cause.textContent = res.cause || 'Analyzed screenshot.';
+          fix.textContent = res.freeStyleChange || 'Click Apply Fix to upgrade the macro.';
+          if (res.updatedJson && typeof res.updatedJson === 'object') pendingJsonPatch = res.updatedJson;
+          showToast('Diagnosed error screenshot!');
+        } catch (e) {
+          showToast('Troubleshoot Error: ' + e.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Diagnose Error & Find Fix';
+        }
+        return;
+      }
+
       if (!err) {
-        showToast('Paste an error message first');
+        showToast('Paste an error message or upload an error screenshot first');
         return;
       }
       box.classList.remove('hidden');
@@ -1757,6 +2111,7 @@ Fillet 5mm and chamfer 0.5mm`
           editTa.value = state.vbaCode;
       document.getElementById('vbaEditTextarea').value = state.vbaCode;
           document.querySelector('[data-tab="script"]').click();
+          document.getElementById('vbaScriptSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
           showToast(`Inserted ${item.name} into VBA Script`);
         });
       });
@@ -1901,8 +2256,16 @@ End Sub`;
     document.getElementById('applyFixBtn').addEventListener('click', async () => {
       const errText = document.getElementById('errorInput').value.trim();
       const errLower = errText.toLowerCase();
+      if (pendingJsonPatch) {
+        designInput.value = JSON.stringify(pendingJsonPatch, null, 2);
+        refreshAll();
+        pushHistory('Fixed from Error');
+        document.getElementById('vbaScriptSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        showToast('Updated JSON & regenerated VBA Macro!');
+        return;
+      }
       if (!errText) {
-        showToast('Paste SolidWorks feedback/error first');
+        showToast('Paste SolidWorks feedback or upload an error screenshot first');
         return;
       }
 
@@ -2025,6 +2388,53 @@ End Sub`;
       document.getElementById('clearImgBtn').classList.add('hidden');
     });
 
+    let convOutputFormat = 'json';
+    let lastExtractedObj = null;
+
+    function toFreeStyleText(obj) {
+      if (!obj || typeof obj !== 'object') return '{}';
+      if (obj.raw) return obj.raw;
+      const lines = [];
+      ['title', 'partNumber', 'material', 'shape', 'od', 'bore', 'thk', 'width', 'height', 'weightKg'].forEach(k => {
+        if (obj[k] !== undefined && obj[k] !== '' && obj[k] !== null) lines.push(`${k}: ${obj[k]}`);
+      });
+      if (Array.isArray(obj.holes) && obj.holes.length > 0) {
+        obj.holes.forEach(h => {
+          lines.push(`hole_${h.tag || 'A'}: ${h.qty || '?'}x dia ${h.dia || '?'}mm on pcd ${h.pcd || '?'}mm${h.depth ? ' depth ' + h.depth + 'mm' : ' THRU'}`);
+        });
+      }
+      if (Array.isArray(obj.notes) && obj.notes.length > 0) {
+        lines.push('notes:');
+        obj.notes.forEach(n => lines.push(`- ${n}`));
+      }
+      if (Array.isArray(obj.unreadableOrMissing) && obj.unreadableOrMissing.length > 0) {
+        lines.push('unreadableOrMissing:');
+        obj.unreadableOrMissing.forEach(u => lines.push(`- ${u}`));
+      }
+      return lines.length > 0 ? lines.join('\n') : JSON.stringify(obj, null, 2);
+    }
+
+    function renderExtractedOutput() {
+      const outEl = document.getElementById('jsonConvOutput');
+      if (!lastExtractedObj) return;
+      outEl.textContent = convOutputFormat === 'free'
+        ? toFreeStyleText(lastExtractedObj)
+        : JSON.stringify(lastExtractedObj, null, 2);
+    }
+
+    document.getElementById('convFormatJsonBtn').addEventListener('click', () => {
+      convOutputFormat = 'json';
+      document.getElementById('convFormatJsonBtn').className = 'px-2 py-0.5 text-[11px] font-medium rounded bg-blue-600 text-white';
+      document.getElementById('convFormatFreeBtn').className = 'px-2 py-0.5 text-[11px] font-medium rounded text-slate-300 hover:text-white';
+      renderExtractedOutput();
+    });
+    document.getElementById('convFormatFreeBtn').addEventListener('click', () => {
+      convOutputFormat = 'free';
+      document.getElementById('convFormatFreeBtn').className = 'px-2 py-0.5 text-[11px] font-medium rounded bg-blue-600 text-white';
+      document.getElementById('convFormatJsonBtn').className = 'px-2 py-0.5 text-[11px] font-medium rounded text-slate-300 hover:text-white';
+      renderExtractedOutput();
+    });
+
     document.getElementById('convertToJsonBtn').addEventListener('click', async () => {
       const textVal = document.getElementById('jsonConvInput').value.trim();
       const outEl = document.getElementById('jsonConvOutput');
@@ -2040,13 +2450,38 @@ End Sub`;
         btn.disabled = true;
         btn.textContent = 'Analyzing Drawing Image...';
         try {
+          const visionPrompt = `You are a senior mechanical design engineer reading an engineering CAD drawing.
+Extract EVERY legible dimension and specification across all views (orthographic, section views, isometric, and title block) into a single valid JSON object with these keys:
+- "title": descriptive part name
+- "shape": "CIRCULAR" or "RECTANGULAR"
+- "partNumber": string or "" if blank
+- "material": string or "" if blank
+- "od": outer diameter in mm (number, if circular)
+- "bore": primary bore diameter in mm (number, if applicable)
+- "thk": overall length or thickness in mm (number)
+- "width": base/overall width in mm (number, if applicable)
+- "height": overall height in mm (number, if applicable)
+- "weightKg": weight in kg if shown
+- "holes": array of legible hole groups [{ "tag": "A", "qty": n, "dia": mm, "pcd": mm, "depth": mm_or_null }]
+- "pockets": object if pockets exist
+- "notes": array of detailed strings covering stepped bores, chamfers, fillets, surface finish (Ra), GD&T (runout/flatness/datums), general tolerances (e.g. DIN ISO 2768-mK), scale, and sheet format
+- "unreadableOrMissing": array of strings listing any blurry, tiny, or blank fields (do NOT guess unreadable hole sizes or blank material)
+
+Extra user context: ${textVal || 'None'}
+Return ONLY valid JSON with no markdown fences.`;
+
           const visionText = await callGeminiWithFallback([
-            { text: `Extract all engineering part dimensions, holes, pockets, material, partNumber, and notes from this drawing/sketch into clean JSON (using keys like shape, title, partNumber, material, od, bore, width, height, thk, holes, pockets, notes). Extra context: ${textVal || 'None'}. Return ONLY valid JSON.` },
+            { text: visionPrompt },
             { inlineData: { mimeType: uploadedImgMime, data: uploadedImgBase64 } }
           ], (msg) => { btn.textContent = msg; });
           const rawOut = (visionText || '{}').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
-          outEl.textContent = rawOut;
-          showToast('Extracted JSON from image!');
+          try {
+            lastExtractedObj = JSON.parse(rawOut);
+          } catch (e) {
+            lastExtractedObj = { raw: rawOut };
+          }
+          renderExtractedOutput();
+          showToast('Extracted detailed engineering spec from image!');
         } catch (err) {
           outEl.textContent = JSON.stringify({ error: err.message }, null, 2);
           showToast('Image Error: ' + err.message);
@@ -2063,10 +2498,12 @@ End Sub`;
       }
       const parsed = parseDesignData(textVal);
       if (parsed.ok) {
-        outEl.textContent = JSON.stringify(parsed.data, null, 2);
-        showToast('Converted free-style text to JSON');
+        lastExtractedObj = parsed.data;
+        renderExtractedOutput();
+        showToast('Converted free-style text to spec');
       } else {
-        outEl.textContent = JSON.stringify({ error: parsed.error }, null, 2);
+        lastExtractedObj = { error: parsed.error };
+        renderExtractedOutput();
       }
     });
 
@@ -2088,7 +2525,7 @@ End Sub`;
       refreshAll();
       pushHistory(state.parsed ? state.parsed.partNumber : 'JSON Spec');
       document.querySelector('[data-tab="script"]').click();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.getElementById('vbaScriptSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
       showToast('Loaded JSON & generated VBA Macro');
     });
 
@@ -2214,9 +2651,112 @@ End Sub`;
       if (savedTheme) applyTheme(savedTheme);
     } catch (e) {}
 
+    // =========================================================================
+    // ENGINEERING SANITY & COMPANY STANDARD CHECKS
+    // =========================================================================
+    function runEngineeringSanityChecks(spec) {
+      const warnings = [];
+      if (!spec.partNumber || spec.partNumber === 'SW-PART-001') warnings.push('Company Standard: PartNumber is missing or default.');
+      if (!spec.material) warnings.push('Company Standard: Material is not specified.');
+      if (spec.shape === 'CIRCULAR') {
+        if (spec.bore >= spec.od) warnings.push(`Geometry Error: Bore (${spec.bore} mm) must be smaller than OD (${spec.od} mm).`);
+        if (spec.pockets) {
+          if (spec.pockets.depth >= spec.thk) warnings.push(`Machining Risk: Pocket depth (${spec.pockets.depth} mm) >= thickness (${spec.thk} mm).`);
+          if (spec.pockets.rib < 2) warnings.push(`Machining Risk: Pocket rib width (${spec.pockets.rib} mm) is below 2 mm.`);
+        }
+        (spec.holes || []).forEach(h => {
+          if (h.pcd + h.dia >= spec.od) warnings.push(`Geometry Risk: Hole Group ${h.tag} (PCD ${h.pcd} + Ø${h.dia}) approaches/exceeds OD (${spec.od} mm).`);
+        });
+      } else {
+        if (spec.cbDepth >= spec.thk && spec.cbDepth > 0) warnings.push(`Geometry Error: Counterbore depth (${spec.cbDepth} mm) >= thickness (${spec.thk} mm).`);
+        if (spec.holeQty > 0 && (spec.holeInset * 2 >= spec.width || spec.holeInset * 2 >= spec.height)) {
+          warnings.push(`Geometry Error: Edge inset (${spec.holeInset} mm) is too large for plate (${spec.width} × ${spec.height} mm).`);
+        }
+      }
+      return { warnings };
+    }
+
+    function updateStatusPill() {
+      const pill = document.getElementById('liveStatusPill');
+      const dot = document.getElementById('liveStatusDot');
+      const txt = document.getElementById('liveStatusText');
+      if (state.mode === 'ai' && state.apiKey) {
+        pill.className = 'inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-cyan-400';
+        txt.textContent = 'AI Connected';
+      } else if (state.mode === 'ai') {
+        pill.className = 'inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+        txt.textContent = 'AI Needs Key';
+      } else {
+        pill.className = 'inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+        txt.textContent = 'Offline Ready';
+      }
+    }
+
+    document.querySelectorAll('.collapse-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.getAttribute('data-collapse'));
+        const isHidden = target.classList.toggle('hidden');
+        btn.textContent = isHidden ? 'Expand' : 'Collapse';
+      });
+    });
+
+    document.getElementById('exportJsonSpecBtn').addEventListener('click', () => {
+      const pn = state.parsed ? state.parsed.partNumber : 'SW_Design_Spec';
+      const content = state.parsed ? JSON.stringify(state.parsed, null, 2) : designInput.value;
+      const blob = new Blob([content], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${pn}_Spec.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${pn}_Spec.json`);
+    });
+
+    document.getElementById('printSpecBtn').addEventListener('click', () => { window.print(); });
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        document.getElementById('generateBtn').click();
+      } else if (e.key === 'Escape') {
+        settingsModal.classList.add('hidden'); settingsModal.classList.remove('flex');
+        howToRunModal.classList.add('hidden'); howToRunModal.classList.remove('flex');
+      }
+    });
+
+    // 3D Isometric / 2D Top View Toggle
+    document.getElementById('previewIsoBtn').addEventListener('click', () => {
+      previewMode = 'iso';
+      document.getElementById('previewIsoBtn').className = 'px-2 py-0.5 text-[10px] font-medium rounded bg-blue-600 text-white';
+      document.getElementById('preview2dBtn').className = 'px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white';
+      if (state.parsed) renderParamsAndSchematic(state.parsed);
+    });
+    document.getElementById('preview2dBtn').addEventListener('click', () => {
+      previewMode = '2d';
+      document.getElementById('preview2dBtn').className = 'px-2 py-0.5 text-[10px] font-medium rounded bg-blue-600 text-white';
+      document.getElementById('previewIsoBtn').className = 'px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white';
+      if (state.parsed) renderParamsAndSchematic(state.parsed);
+    });
+
+    // How to Run in SolidWorks Modal
+    const howToRunModal = document.getElementById('howToRunModal');
+    document.getElementById('howToRunBtn').addEventListener('click', () => {
+      howToRunModal.classList.remove('hidden');
+      howToRunModal.classList.add('flex');
+    });
+    const closeHowTo = () => { howToRunModal.classList.add('hidden'); howToRunModal.classList.remove('flex'); };
+    document.getElementById('closeHowToBtn').addEventListener('click', closeHowTo);
+    document.getElementById('okHowToBtn').addEventListener('click', closeHowTo);
+
     // Initialize
     designInput.value = state.rawInput;
     if (state.apiKey) document.getElementById('apiKeyStatusText').textContent = 'Key Set';
+    updateStatusPill();
     refreshAll();
   </script>
 </body>
