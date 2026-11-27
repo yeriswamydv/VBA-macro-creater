@@ -1,0 +1,2128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SW MacroForge — SolidWorks VBA Macro Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0f172a;
+      color: #e2e8f0;
+    }
+    code, pre, textarea.mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    /* VBA Syntax Highlighting */
+    .vba-kw { color: #60a5fa; font-weight: 500; }
+    .vba-type { color: #38bdf8; }
+    .vba-str { color: #fbbf24; }
+    .vba-cmt { color: #64748b; font-style: italic; }
+    .vba-num { color: #34d399; }
+    .vba-api { color: #c084fc; }
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    /* Themes */
+    body[data-theme="slate"] { background-color: #0f172a; color: #e2e8f0; }
+    body[data-theme="nordic"] { background-color: #0b1924; color: #e0f2fe; }
+    body[data-theme="nordic"] .bg-slate-900 { background-color: #102332 !important; }
+    body[data-theme="nordic"] .bg-slate-950 { background-color: #07121b !important; }
+    body[data-theme="nordic"] .border-slate-800 { border-color: #1e3a52 !important; }
+    body[data-theme="amber"] { background-color: #12100e; color: #fef3c7; }
+    body[data-theme="amber"] .bg-slate-900 { background-color: #1c1917 !important; }
+    body[data-theme="amber"] .bg-slate-950 { background-color: #0c0a09 !important; }
+    body[data-theme="amber"] .border-slate-800 { border-color: #44403c !important; }
+    body[data-theme="light"] { background-color: #f1f5f9; color: #0f172a; }
+    body[data-theme="light"] header { background-color: rgba(255,255,255,0.95) !important; border-color: #cbd5e1 !important; }
+    body[data-theme="light"] .bg-slate-900,
+    body[data-theme="light"] .bg-slate-900\/90,
+    body[data-theme="light"] .bg-slate-900\/60 { background-color: #ffffff !important; border-color: #cbd5e1 !important; }
+    body[data-theme="light"] .bg-slate-950 { background-color: #f8fafc !important; border-color: #cbd5e1 !important; color: #0f172a !important; }
+    body[data-theme="light"] .bg-slate-800 { background-color: #e2e8f0 !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+    body[data-theme="light"] .text-white { color: #0f172a !important; }
+    body[data-theme="light"] .text-slate-200,
+    body[data-theme="light"] .text-slate-300 { color: #1e293b !important; }
+    body[data-theme="light"] .text-slate-400 { color: #475569 !important; }
+    body[data-theme="light"] #vbaOutputPre { background-color: #0f172a; color: #e2e8f0; border-radius: 0.5rem; padding: 1rem; }
+    body[data-theme="light"] #jsonConvOutput { background-color: #0f172a !important; color: #6ee7b7 !important; }
+  </style>
+</head>
+<body data-theme="slate" class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-blue-500/20">
+          <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.25 9.75L16.5 12l-2.25 2.25m-4.5 0L7.5 12l2.25-2.25M6 20.25h12A2.25 2.25 0 0020.25 18V6A2.25 2.25 0 0018 3.75H6A2.25 2.25 0 003.75 6v12A2.25 2.25 0 006 20.25z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-semibold text-white tracking-tight">SW MacroForge</h1>
+            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30">Preview</span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Any Design Data &rarr; Troubleshooted SolidWorks VBA Macro</p>
+        </div>
+      </div>
+
+      <!-- Mode Toggle & AI Key Button -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <select id="themeSelect" aria-label="Color Theme" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+          <option value="slate">Theme: Midnight Slate</option>
+          <option value="light">Theme: CAD Light</option>
+          <option value="nordic">Theme: Nordic Steel</option>
+          <option value="amber">Theme: Amber Terminal</option>
+        </select>
+        <div class="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700" role="group" aria-label="Generation Mode">
+          <button id="modeOfflineBtn" type="button" class="px-3 py-1.5 text-xs font-medium rounded-md transition bg-blue-600 text-white shadow-sm">
+            Offline Engine
+          </button>
+          <button id="modeAiBtn" type="button" class="px-3 py-1.5 text-xs font-medium rounded-md transition text-slate-300 hover:text-white">
+            AI Mode
+          </button>
+        </div>
+        <button id="openSettingsBtn" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+          </svg>
+          <span id="apiKeyStatusText">API Key</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-medium text-white shadow-xl">
+    <span id="toastIcon" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="toastMsg">Action completed</span>
+  </div>
+
+  <!-- AI Settings Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-semibold text-white">AI Generator Configuration</h2>
+        <button id="closeSettingsBtn" type="button" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-4">
+        In <strong>Hybrid Mode</strong>, standard JSON/CSV/key-value specs run 100% offline. Add an API key to let AI Mode interpret arbitrary custom scripts or complex SolidWorks workflows.
+      </p>
+      <div class="space-y-3">
+        <div>
+          <label for="aiProviderSelect" class="block text-xs font-medium text-slate-300 mb-1">Provider</label>
+          <select id="aiProviderSelect" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500">
+            <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+            <option value="openai">OpenAI (gpt-4o)</option>
+          </select>
+        </div>
+        <div>
+          <label for="aiApiKeyInput" class="block text-xs font-medium text-slate-300 mb-1">API Key (stored in browser memory)</label>
+          <input id="aiApiKeyInput" type="password" placeholder="Paste your API key..." class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+        </div>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <button id="clearApiKeyBtn" type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Clear</button>
+        <button id="saveApiKeyBtn" type="button" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-500 text-white">Save Key</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5 grid grid-cols-1 md:grid-cols-12 gap-5">
+
+    <!-- LEFT COLUMN: Input & Controls -->
+    <section class="md:col-span-4 md:order-1 flex flex-col gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col gap-3 shadow-lg">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-white">1. Design Data Input</h2>
+            <p class="text-xs text-slate-400">Paste JSON, CSV, YAML, or upload any spec file</p>
+          </div>
+          <label class="cursor-pointer px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
+            <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+            </svg>
+            <span>Upload File</span>
+            <input id="fileUploadInput" type="file" accept=".json,.csv,.txt,.yaml,.yml,.xml,.ini,.md" class="hidden" />
+          </label>
+        </div>
+
+        <!-- Sample Presets -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] text-slate-400 mr-1">Examples:</span>
+          <button type="button" data-preset="flange" class="preset-btn px-2 py-1 text-[11px] font-medium rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/30 hover:bg-blue-500/30 transition">HL-MGSE-P01 (JSON)</button>
+          <button type="button" data-preset="plate" class="preset-btn px-2 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition">Mounting Plate (CSV)</button>
+          <button type="button" data-preset="bushing" class="preset-btn px-2 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition">Stepped Sleeve (Text)</button>
+          <button type="button" data-preset="freestyle" class="preset-btn px-2 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition">Free-Style (Notes)</button>
+        </div>
+
+        <!-- Macro Type + Personal Saved Library -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label for="macroTypeSelect" class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Macro Type (Offline)</label>
+            <select id="macroTypeSelect" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+              <option value="auto">Auto-Detect from Data</option>
+              <option value="part">Part (3D Solid)</option>
+              <option value="sheetmetal">Sheet Metal + DXF</option>
+              <option value="assembly">Assembly + Mates</option>
+              <option value="drawing">Drawing (3-View + BOM + PDF)</option>
+            </select>
+          </div>
+          <div>
+            <label for="savedLibSelect" class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Saved Library</label>
+            <div class="flex items-center gap-1">
+              <select id="savedLibSelect" class="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                <option value="">-- Load Saved --</option>
+              </select>
+              <button id="saveToLibBtn" type="button" title="Save current spec" class="px-2 py-1.5 text-[11px] font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700">Save</button>
+              <button id="deleteLibBtn" type="button" title="Delete selected" class="px-2 py-1.5 text-[11px] font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700">&times;</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Validation Status -->
+        <div id="validationBar" class="flex items-center justify-between px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs">
+          <span id="validationText" class="text-emerald-300 font-medium">Detected JSON &middot; 17 fields parsed</span>
+          <span id="detectedFormatBadge" class="text-[10px] uppercase tracking-wider font-semibold text-emerald-400">JSON</span>
+        </div>
+
+        <!-- Code/Data Textarea -->
+        <textarea id="designInput" rows="13" spellcheck="false" class="mono w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-blue-500 resize-y"></textarea>
+
+        <!-- Point-and-Click Feature Builder -->
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-slate-300">Quick Feature Builder</span>
+            <button id="toggleFeatureBuilderBtn" type="button" class="text-[11px] text-blue-400 hover:text-blue-300 font-medium">+ Add Feature</button>
+          </div>
+          <div id="featureBuilderDrawer" class="hidden space-y-2 pt-1 border-t border-slate-800">
+            <div class="grid grid-cols-2 gap-1.5">
+              <select id="fbType" class="col-span-2 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200">
+                <option value="counterbore">Counterbore (4 Corners)</option>
+                <option value="boltcircle">Bolt Circle (PCD Holes)</option>
+                <option value="fillet">Edge Fillet (mm)</option>
+                <option value="chamfer">Edge Chamfer (mm)</option>
+                <option value="shell">Shell Wall (mm)</option>
+              </select>
+              <input id="fbVal1" type="number" step="0.1" value="20" placeholder="CB Dia / Qty / Val" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200" />
+              <input id="fbVal2" type="number" step="0.1" value="10" placeholder="Thru Dia / PCD" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200" />
+              <input id="fbVal3" type="number" step="0.1" value="10" placeholder="CB Depth / Dia" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200" />
+              <input id="fbVal4" type="number" step="0.1" value="25" placeholder="Edge Inset" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200" />
+            </div>
+            <button id="applyFeatureBuilderBtn" type="button" class="w-full py-1.5 rounded bg-blue-600/25 hover:bg-blue-600/40 text-blue-300 border border-blue-500/30 text-xs font-medium">Add Feature to Spec &amp; Update VBA</button>
+          </div>
+        </div>
+
+        <!-- Optional Prompt / Instructions -->
+        <div>
+          <label for="userInstruction" class="block text-xs font-medium text-slate-300 mb-1">Optional Macro Instructions</label>
+          <input id="userInstruction" type="text" placeholder="e.g., Create new part, add 6 pockets, populate properties, zoom to fit" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+        </div>
+
+        <!-- Macro Options -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="optTroubleshoot" type="checkbox" checked class="rounded bg-slate-800 border-slate-600 text-blue-500 focus:ring-0" />
+            <span>Full Troubleshooting Wrapper</span>
+          </label>
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="optCustProps" type="checkbox" checked class="rounded bg-slate-800 border-slate-600 text-blue-500 focus:ring-0" />
+            <span>Set Custom Properties</span>
+          </label>
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="optUnitConvert" type="checkbox" checked class="rounded bg-slate-800 border-slate-600 text-blue-500 focus:ring-0" />
+            <span>Auto-Convert mm &rarr; m</span>
+          </label>
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="optExportStep" type="checkbox" class="rounded bg-slate-800 border-slate-600 text-blue-500 focus:ring-0" />
+            <span>Add STEP Export Step</span>
+          </label>
+        </div>
+
+        <div>
+          <label for="optExportPath" class="block text-[11px] font-medium text-slate-400 mb-1">Export Folder Path (for STEP / DXF / PDF)</label>
+          <input id="optExportPath" type="text" value="C:\Temp\" class="mono w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500" />
+        </div>
+
+        <!-- Generate Button -->
+        <button id="generateBtn" type="button" class="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+          </svg>
+          <span>Generate SolidWorks VBA Macro</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: Output Code, Schematic & Troubleshooter -->
+    <section class="md:col-span-8 md:order-2 flex flex-col">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl flex flex-col flex-1 shadow-lg overflow-hidden">
+
+        <!-- Output Tabs Header -->
+        <div class="border-b border-slate-800 px-4 pt-3 flex flex-wrap items-center justify-between gap-2 bg-slate-900/60">
+          <div class="flex items-center gap-1" role="tablist">
+            <button type="button" data-tab="script" class="tab-btn px-3 py-2 text-xs font-semibold border-b-2 border-blue-500 text-white transition">
+              VBA Script
+            </button>
+            <button type="button" data-tab="params" class="tab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
+              Detected Parameters &amp; Preview
+            </button>
+            <button type="button" data-tab="troubleshoot" class="tab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition flex items-center gap-1.5">
+              <span>Troubleshoot Error</span>
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            </button>
+            <button type="button" data-tab="commands" class="tab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition flex items-center gap-1.5">
+              <span>SW API Commands</span>
+              <span id="cmdCountBadge" class="px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-300 text-[10px] font-semibold">80</span>
+            </button>
+          </div>
+          <div class="pb-2 flex items-center gap-2">
+            <button id="downloadBasBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+              </svg>
+              <span>Download .bas</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 1: VBA SCRIPT (with Top-Right Copy Button) -->
+        <div id="tab-script" class="tab-panel flex-1 flex flex-col relative bg-slate-950">
+          <!-- Code Header Bar with Top-Right Copy Button -->
+          <div class="flex items-center justify-between px-4 py-2 bg-slate-900/90 border-b border-slate-800/80">
+            <div class="flex items-center gap-2 text-[11px] text-slate-400">
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-blue-300 font-mono">VBA</span>
+              <span id="scriptMetaLabel">HL-MGSE-P01 &middot; SolidWorks Macro</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <select id="historySelect" title="Script Version History" class="bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-[11px] text-slate-300 focus:outline-none">
+                <option value="">History (0)</option>
+              </select>
+              <button id="newBlankMacroBtn" type="button" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-medium transition">New Blank</button>
+              <button id="toggleEditVbaBtn" type="button" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-blue-300 border border-slate-700 text-xs font-medium transition">Edit Script</button>
+              <!-- TOP-RIGHT COPY BUTTON -->
+              <button id="copyCodeBtn" type="button" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition shadow-sm">
+              <svg id="copyIcon" class="w-3.5 h-3.5 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+              </svg>
+              <span id="copyBtnText">Copy</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex-1 overflow-auto p-4 min-h-[560px] max-h-[820px]">
+            <pre id="vbaOutputPre" class="text-xs leading-relaxed text-slate-200 whitespace-pre"></pre>
+            <textarea id="vbaEditTextarea" rows="24" spellcheck="false" class="hidden mono w-full h-full min-h-[480px] bg-slate-950 border border-blue-500/40 rounded-lg p-3 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-blue-500 resize-y"></textarea>
+          </div>
+        </div>
+
+        <!-- TAB 2: DETECTED PARAMETERS & 2D SCHEMATIC -->
+        <div id="tab-params" class="tab-panel hidden flex-1 p-4 overflow-auto space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- 2D Schematic Preview -->
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-col items-center justify-center">
+              <div class="w-full flex items-center justify-between mb-2">
+                <span class="text-xs font-semibold text-slate-300">2D Geometry Preview</span>
+                <span id="schematicDimLabel" class="text-[11px] text-cyan-400 font-mono">OD 720 &times; ID 480 mm</span>
+              </div>
+              <svg id="schematicSvg" viewBox="-400 -400 800 800" class="w-full max-w-[280px] h-auto"></svg>
+            </div>
+
+            <!-- Metadata & Summary -->
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+              <div class="flex items-center justify-between mb-2">
+                <h3 class="text-xs font-semibold text-slate-300">Parsed Part Metadata</h3>
+                <span id="estimatedMassBadge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Est. Mass: -- kg</span>
+              </div>
+              <div id="parsedMetaGrid" class="grid grid-cols-2 gap-2 text-xs"></div>
+            </div>
+          </div>
+
+          <!-- Features Breakdown -->
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+            <h3 class="text-xs font-semibold text-slate-300 mb-2">Detected Features &amp; Hole Patterns</h3>
+            <div id="parsedFeaturesList" class="space-y-2 text-xs"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: TROUBLESHOOT ERROR -->
+        <div id="tab-troubleshoot" class="tab-panel hidden flex-1 p-4 overflow-auto space-y-4">
+          <div class="bg-amber-500/10 border border-amber-500/25 rounded-xl p-3 text-xs text-amber-200">
+            Paste any SolidWorks VBA error message or <code class="text-amber-100">Debug.Print</code> output below to diagnose the root cause and get a fix.
+          </div>
+
+          <div class="flex flex-wrap gap-1.5">
+            <span class="text-[11px] text-slate-400 mr-1 self-center">Common errors:</span>
+            <button type="button" class="err-chip px-2 py-1 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Error #91: Object variable or With block variable not set at Base Flange extrusion">Error #91 (Object Not Set)</button>
+            <button type="button" class="err-chip px-2 py-1 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Could not select 'Top Plane'. Check plane names in your template.">Plane Selection Failed</button>
+            <button type="button" class="err-chip px-2 py-1 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Default Part template is not configured in SolidWorks">Missing Part Template</button>
+            <button type="button" class="err-chip px-2 py-1 text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700" data-err="Hole Group B cut failed: Could not select top face">Face Selection Missed</button>
+          </div>
+
+          <textarea id="errorInput" rows="4" placeholder="Paste SolidWorks error message here..." class="mono w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"></textarea>
+
+          <button id="diagnoseBtn" type="button" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition">
+            Diagnose &amp; Suggest Fix
+          </button>
+
+          <div id="diagnosisResult" class="hidden bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2 text-xs">
+            <div class="flex items-center justify-between">
+              <h4 id="diagTitle" class="font-semibold text-amber-300">Diagnosis</h4>
+              <span id="diagBadge" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">SOLVED</span>
+            </div>
+            <p id="diagCause" class="text-slate-300 leading-relaxed"></p>
+            <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 space-y-2.5">
+              <div>
+                <p class="text-[11px] font-semibold text-slate-400 mb-1">Recommended Fix:</p>
+                <p id="diagFix" class="text-slate-200 leading-relaxed"></p>
+              </div>
+              <button id="applyFixBtn" type="button" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+                Apply Fix &amp; Upgrade Macro
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: SOLIDWORKS VBA API COMMANDS LIBRARY -->
+        <div id="tab-commands" class="tab-panel hidden flex-1 p-4 overflow-auto space-y-3 max-h-[640px]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-xs font-semibold text-white">Offline SolidWorks VBA API Command Reference</h3>
+              <p class="text-[11px] text-slate-400">Search commands from SolidWorks API Help and copy or insert directly into your macro</p>
+            </div>
+            <input id="cmdSearchInput" type="text" placeholder="Search API (e.g., Extrude, Mate, BOM, Fillet)..." class="w-full sm:w-64 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+          </div>
+          <div id="cmdCategoryBar" class="flex flex-wrap gap-1.5">
+            <button type="button" data-cat="All" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-blue-600 text-white">All</button>
+            <button type="button" data-cat="Document" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Document &amp; Units</button>
+            <button type="button" data-cat="Sketch" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Sketching</button>
+            <button type="button" data-cat="Feature" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Features &amp; Cuts</button>
+            <button type="button" data-cat="Pattern" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Patterns &amp; Fillets</button>
+            <button type="button" data-cat="SheetMetal" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Sheet Metal &amp; Weldments</button>
+            <button type="button" data-cat="Surface" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Surfaces &amp; Mold</button>
+            <button type="button" data-cat="Assembly" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Assemblies &amp; Mates</button>
+            <button type="button" data-cat="Drawing" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Drawings &amp; BOM</button>
+            <button type="button" data-cat="Traversal" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Selection &amp; Traversal</button>
+            <button type="button" data-cat="Enterprise" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Simulation, PDM &amp; Batch</button>
+            <button type="button" data-cat="Export" class="cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700">Properties &amp; Export</button>
+          </div>
+          <div id="cmdListContainer" class="space-y-2.5"></div>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- BOTTOM FULL-WIDTH SECTION: IMAGE / FREE-STYLE -> JSON SPEC CONVERTER -->
+    <section class="md:col-span-12 md:order-3 bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-white">2. Image or Free-Style Text &rarr; JSON Spec Converter</h2>
+          <p class="text-xs text-slate-400">Upload a drawing/sketch image (uses Gemini Vision in AI Mode) or type free-style dimensions to generate a clean JSON spec</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="cursor-pointer px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
+            <span>Upload Drawing / Image</span>
+            <input id="imgUploadInput" type="file" accept="image/*" class="hidden" />
+          </label>
+          <button id="clearImgBtn" type="button" class="hidden px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700">Clear Image</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div class="md:col-span-5 space-y-2.5">
+          <div id="imgPreviewWrap" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-2 flex items-center gap-3">
+            <img id="imgPreview" alt="Uploaded drawing preview" class="max-h-28 max-w-full h-auto rounded border border-slate-700 object-contain" />
+            <span id="imgNameLabel" class="text-xs text-slate-300 truncate"></span>
+          </div>
+          <textarea id="jsonConvInput" rows="5" placeholder="Describe your part in free-style text (e.g., Circular flange OD 500mm, bore 200mm, thickness 20mm, 12 holes dia 11mm pcd 440mm, material SS 316)..." class="mono w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"></textarea>
+          <button id="convertToJsonBtn" type="button" class="w-full py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">
+            Convert Image / Text to JSON Script
+          </button>
+        </div>
+
+        <div class="md:col-span-7 flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-300">Generated JSON Script</span>
+            <div class="flex items-center gap-2">
+              <button id="copyJsonBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Copy JSON</button>
+              <button id="useJsonBtn" type="button" class="px-3 py-1 text-[11px] font-semibold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white">Send to Design Input &amp; Generate VBA</button>
+            </div>
+          </div>
+          <pre id="jsonConvOutput" class="mono flex-1 min-h-[150px] max-h-[240px] overflow-auto bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-emerald-300 whitespace-pre">{}</pre>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // SAMPLE PRESETS
+    // =========================================================================
+    const PRESETS = {
+      flange: JSON.stringify({
+        shape: "CIRCULAR",
+        title: "TOP PAYLOAD MOUNTING RING",
+        subtitle: "PAYLOAD ADAPTER INTERFACE FLANGE",
+        partNumber: "HL-MGSE-P01",
+        rev: "A1",
+        material: "AL 7075-T6",
+        density: 2.81,
+        od: 720.0,
+        thk: 28.0,
+        bore: 480.0,
+        tolOD: "±0.20",
+        tolT: "±0.10",
+        tolBore: "±0.04",
+        pockets: {
+          n: 6,
+          depth: 18.0,
+          floor: 10.0,
+          rib: 20.0,
+          corner: 8.0,
+          rin: 270.0,
+          rout: 325.0
+        },
+        holes: [
+          {
+            tag: "A",
+            qty: 24,
+            dia: 9.0,
+            pcd: 680.0,
+            start: 0.0,
+            step: 15.0,
+            desc: "Ø9.0 THRU|24X EQUISPACED ON Ø680 PCD (FOR M8 FASTENERS)"
+          },
+          {
+            tag: "B",
+            qty: 6,
+            dia: 10.0,
+            depth: 18.0,
+            pcd: 550.0,
+            angles: [30.0, 90.0, 150.0, 210.0, 270.0, 330.0],
+            desc: "Ø10.0 H7 REAMED × 18.0 DP|6X ALIGNMENT DOWELS IN 20 mm RIBS"
+          }
+        ],
+        notes: [
+          "ALL DIMENSIONS IN MILLIMETRES. DO NOT SCALE DRAWING.",
+          "MATERIAL: AL 7075-T6 (AMS 4045 / ASTM B209).",
+          "UNTOLERANCED DIMENSIONS PER ISO 2768-m.",
+          "BREAK ALL SHARP EDGES 0.5 × 45°. DEBURR AND CLEAN.",
+          "FLANGE CONTACT SURFACES FLATNESS AND PARALLELISM: 0.05 mm TIR.",
+          "SURFACE TREATMENT: MIL-A-8625 TYPE III HARD ANODIZE (50 µm).",
+          "6X RIBS 20.0 WIDE EQUISPACED AT 60° (30°, 90°, 150°, 210°, 270°, 330°).",
+          "EVALUATED FINISHED MASS: 12.79 kg."
+        ],
+        drawn: "v5",
+        date: "2026-11-05"
+      }, null, 2),
+
+      plate: `partNumber,title,material,shape,width,height,thk,holeQty,holeDia,holeInset
+HL-BRK-04,BASE MOUNTING PLATE,SS 304,RECTANGULAR,240,160,12,4,11,20`,
+
+      bushing: `title: ALIGNMENT GUIDE SLEEVE
+partNumber: HL-SLV-09
+rev: B2
+material: BRONZE C93200
+shape: CIRCULAR
+od: 65.0
+bore: 32.0
+thk: 45.0
+drawn: YDV
+date: 2026-11-27`,
+
+      freestyle: `Mounting bracket width 240mm and length 160mm, thickness 14mm
+Material AL 6061-T6, partNumber BRK-240-A
+4 holes dia 11mm inset 20mm
+Fillet 5mm and chamfer 0.5mm`
+    };
+
+    // =========================================================================
+    // STATE
+    // =========================================================================
+    const state = {
+      mode: 'offline',
+      apiKey: '',
+      provider: 'gemini',
+      rawInput: PRESETS.flange,
+      parsed: null,
+      format: 'JSON',
+      vbaCode: ''
+    };
+
+    try {
+      const savedKey = localStorage.getItem('sw_macroforge_key');
+      if (savedKey) state.apiKey = savedKey;
+    } catch (e) {}
+
+    // =========================================================================
+    // DOM ELEMENTS
+    // =========================================================================
+    const designInput = document.getElementById('designInput');
+    const validationBar = document.getElementById('validationBar');
+    const validationText = document.getElementById('validationText');
+    const detectedFormatBadge = document.getElementById('detectedFormatBadge');
+    const vbaOutputPre = document.getElementById('vbaOutputPre');
+    const scriptMetaLabel = document.getElementById('scriptMetaLabel');
+    const copyCodeBtn = document.getElementById('copyCodeBtn');
+    const copyBtnText = document.getElementById('copyBtnText');
+    const schematicSvg = document.getElementById('schematicSvg');
+    const schematicDimLabel = document.getElementById('schematicDimLabel');
+    const parsedMetaGrid = document.getElementById('parsedMetaGrid');
+    const parsedFeaturesList = document.getElementById('parsedFeaturesList');
+
+    // =========================================================================
+    // UNIVERSAL DESIGN DATA PARSER (JSON, CSV, YAML/Key-Value)
+    // =========================================================================
+    function stripUnitNum(val) {
+      if (typeof val === 'number') return val;
+      const m = String(val).trim().match(/^(-?\d+(?:\.\d+)?)\s*(?:mm|cm|m|in|deg|kg)?$/i);
+      return m ? Number(m[1]) : val;
+    }
+
+    function parseDesignData(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        return { ok: false, format: 'EMPTY', error: 'Input is empty. Paste design data or upload a file.' };
+      }
+
+      // 1. Try JSON
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try {
+          const obj = JSON.parse(trimmed);
+          const data = Array.isArray(obj) ? obj[0] : obj;
+          return { ok: true, format: 'JSON', data, fieldCount: Object.keys(data).length };
+        } catch (err) {
+          return { ok: false, format: 'JSON', error: 'Invalid JSON: ' + err.message };
+        }
+      }
+
+      // 2. Try CSV (2+ lines with commas)
+      const lines = trimmed.split(/\r?\n/).filter(l => l.trim().length > 0);
+      if (lines.length >= 2 && lines[0].includes(',') && lines[1].includes(',')) {
+        const headers = lines[0].split(',').map(h => h.trim());
+        const vals = lines[1].split(',').map(v => v.trim());
+        const data = {};
+        headers.forEach((h, idx) => {
+          data[h] = stripUnitNum(vals[idx] ?? '');
+        });
+        return { ok: true, format: 'CSV', data, fieldCount: headers.length };
+      }
+
+      // 3. Try Key-Value / YAML-like (key: value or key = value, supporting 200mm)
+      const kvData = {};
+      let kvCount = 0;
+      for (const line of lines) {
+        const m = line.match(/^\s*([A-Za-z0-9_.\-]+)\s*[:=]\s*(.+?)\s*$/);
+        if (m) {
+          const k = m[1];
+          const v = m[2].replace(/^["']|["']$/g, '');
+          kvData[k] = stripUnitNum(v);
+          kvCount++;
+        }
+      }
+      if (kvCount >= 2 && kvCount === lines.length) {
+        return { ok: true, format: 'TEXT/YAML', data: kvData, fieldCount: kvCount };
+      }
+
+      // 4. Free-Style Natural Engineering Text Parser (e.g. "width 240mm and length 160mm, thk 14mm")
+      const free = {};
+      const matchNum = (regex) => {
+        const m = trimmed.match(regex);
+        return m ? Number(m[1]) : undefined;
+      };
+      const matchStr = (regex) => {
+        const m = trimmed.match(regex);
+        return m ? m[1].trim() : undefined;
+      };
+
+      const w = matchNum(/\b(?:width|w)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
+      const l = matchNum(/\b(?:length|height|len|h|l)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
+      const od = matchNum(/\b(?:od|outer\s*dia(?:meter)?|diameter|dia)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
+      const bore = matchNum(/\b(?:bore|id|inner\s*dia(?:meter)?)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
+      const thk = matchNum(/\b(?:thickness|thk|thick|depth)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
+      const fillet = matchNum(/\b(?:fillet|radius|r)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+      const chamfer = matchNum(/\b(?:chamfer|edge\s*break)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+      const shell = matchNum(/\b(?:shell|wall)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+      const pn = matchStr(/\b(?:part\s*number|partnumber|part\s*no|pn)\s*(?:is|:|=)?\s*([A-Za-z0-9_\-]+)/i);
+      const mat = matchStr(/\b(?:material|mat)\s*(?:is|:|=)?\s*([A-Za-z0-9\s\-\/]+?)(?=,|\n|$)/i);
+
+      if (w !== undefined) free.width = w;
+      if (l !== undefined) free.height = l;
+      if (od !== undefined && w === undefined && l === undefined) free.od = od;
+      if (bore !== undefined) free.bore = bore;
+      if (thk !== undefined) free.thk = thk;
+      if (fillet !== undefined) free.fillet = fillet;
+      if (chamfer !== undefined) free.chamfer = chamfer;
+      if (shell !== undefined) free.shell = shell;
+      if (pn !== undefined) free.partNumber = pn;
+      if (mat !== undefined) free.material = mat;
+
+      // Counterbore & Hole patterns in free-style text
+      const hasCB = /counter\s*bore|c\s*bore|cbore/i.test(trimmed);
+      const has4Corners = /4\s*corners?/i.test(trimmed);
+      const edgeInset = matchNum(/\b(?:inset|edge(?:\s*typ)?|distance[^\d]{0,20})\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+      const cbPair = trimmed.match(/\b(\d+(?:\.\d+)?)\s*[*x×]\s*(\d+(?:\.\d+)?)\b/i);
+      const cbUpto = matchNum(/\b(\d+(?:\.\d+)?)\s*mm\s*(?:upto|up\s*to|deep|dp)\b/i);
+      const remDia = matchNum(/\bremaining\s+\d+(?:\.\d+)?\s*mm\s*(?:of|dia)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+
+      const holeQty = matchNum(/\b(\d+)\s*(?:x\s*)?(?:holes?|corners?)\b/i);
+      const holeDia = matchNum(/\bholes?[^\n]*?(?:dia(?:meter)?|ø|d)\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+      const holePcd = matchNum(/\bpcd\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+
+      if (hasCB && (has4Corners || holeQty === 4)) {
+        free.holeQty = 4;
+        free.holeInset = edgeInset || 25;
+        free.cbDia = cbPair ? Number(cbPair[1]) : (matchNum(/counter\s*bore[^\d]{0,20}(\d+(?:\.\d+)?)/i) || 20);
+        free.cbDepth = cbPair ? Number(cbPair[2]) : (cbUpto || 10);
+        free.holeDia = remDia || holeDia || 10;
+      } else if (holeQty !== undefined) {
+        if (holePcd !== undefined) {
+          free.holes = [{ tag: 'A', qty: holeQty, dia: holeDia || 10, pcd: holePcd, start: 0, step: 360 / holeQty }];
+        } else {
+          free.holeQty = holeQty;
+          free.holeDia = holeDia || 10;
+          free.holeInset = edgeInset || 20;
+        }
+      }
+
+      if (/\bcircular|flange|ring|disc\b/i.test(trimmed)) free.shape = 'CIRCULAR';
+      else if (w !== undefined || l !== undefined || /\brect|plate|bracket|block\b/i.test(trimmed)) free.shape = 'RECTANGULAR';
+
+      if (/\bstep\s*export|export\s*step\b/i.test(trimmed)) free.exportStep = true;
+      if (/\bdxf\b/i.test(trimmed)) free.exportDxf = true;
+
+      const count = Object.keys(free).length;
+      if (count > 0) {
+        return { ok: true, format: 'FREE-STYLE', data: free, fieldCount: count };
+      }
+
+      return { ok: false, format: 'CUSTOM', error: 'No dimensions or parameters detected. Try e.g. "width 200mm and length 300mm, thickness 15mm".' };
+    }
+
+    // Normalize common aliases
+    function normalizeSpec(d) {
+      const num = (keys, def) => {
+        for (const k of keys) {
+          if (d[k] !== undefined && !isNaN(Number(d[k]))) return Number(d[k]);
+        }
+        return def;
+      };
+      const str = (keys, def) => {
+        for (const k of keys) {
+          if (d[k] !== undefined && String(d[k]).trim() !== '') return String(d[k]).trim();
+        }
+        return def;
+      };
+
+      const shapeRaw = str(['shape', 'type', 'geometry'], '').toUpperCase();
+      const isRect = shapeRaw.includes('RECT') || (d.width !== undefined && d.height !== undefined);
+
+      return {
+        shape: isRect ? 'RECTANGULAR' : 'CIRCULAR',
+        title: str(['title', 'name', 'partName', 'description'], 'CUSTOM_SW_PART'),
+        partNumber: str(['partNumber', 'part_number', 'pn', 'id'], 'SW-PART-001'),
+        rev: str(['rev', 'revision'], 'A'),
+        material: str(['material', 'mat'], 'AL 6061-T6'),
+        drawn: str(['drawn', 'author', 'designer'], 'Engineer'),
+        date: str(['date'], '2026-11-27'),
+        od: num(['od', 'outerDiameter', 'outer_dia', 'diameter'], 100),
+        bore: num(['bore', 'id', 'innerDiameter', 'inner_dia'], 0),
+        thk: num(['thk', 'thickness', 'height_z', 'depth'], 15),
+        width: num(['width', 'w', 'length'], 200),
+        height: num(['height', 'h'], 120),
+        density: num(['density'], 2.7),
+        holeQty: num(['holeQty'], 0),
+        holeDia: num(['holeDia'], 10),
+        holeInset: num(['holeInset'], 20),
+        cbDia: num(['cbDia', 'counterboreDia'], 0),
+        cbDepth: num(['cbDepth', 'counterboreDepth'], 0),
+        pockets: d.pockets || null,
+        holes: Array.isArray(d.holes) ? d.holes : [],
+        notes: Array.isArray(d.notes) ? d.notes : [],
+        fillet: num(['fillet', 'filletRadius', 'edgeFillet'], 0),
+        chamfer: num(['chamfer', 'chamferSize', 'edgeBreak'], 0),
+        shell: num(['shell', 'wallThickness', 'shellThickness'], 0),
+        equations: d.equations || d.globalVariables || null,
+        configs: Array.isArray(d.configs || d.configurations) ? (d.configs || d.configurations) : [],
+        sheetMetal: d.sheetMetal || null,
+        components: Array.isArray(d.components) ? d.components : [],
+        massCheck: Boolean(d.massCheck || d.checkMass || d.density),
+        exportPdf: Boolean(d.exportPdf),
+        exportDxf: Boolean(d.exportDxf)
+      };
+    }
+
+    // =========================================================================
+    // VBA GENERATOR
+    // =========================================================================
+    function generateVBA(spec) {
+      const useErr = document.getElementById('optTroubleshoot').checked;
+      const useProps = document.getElementById('optCustProps').checked;
+      const useConvert = document.getElementById('optUnitConvert').checked;
+      const useStepExport = document.getElementById('optExportStep').checked;
+      const instr = document.getElementById('userInstruction').value.trim();
+      let exportDir = (document.getElementById('optExportPath').value || 'C:\\Temp\\').trim();
+      if (!exportDir.endsWith('\\')) exportDir += '\\';
+
+      const scale = useConvert ? ' * MM_TO_M' : '';
+      const macroType = document.getElementById('macroTypeSelect').value;
+
+
+      if (macroType === 'sheetmetal') {
+        return [
+          `Option Explicit`,
+          `Private Const MM_TO_M As Double = 0.001`,
+          `Sub main()`,
+          `    Dim swApp As SldWorks.SldWorks, swModel As SldWorks.ModelDoc2, swPart As SldWorks.PartDoc`,
+          `    Dim swSketchMgr As SldWorks.SketchManager, swFeatMgr As SldWorks.FeatureManager, swFeat As SldWorks.Feature`,
+          `    Dim currentStep As String, bRet As Boolean`,
+          `    On Error GoTo ErrHandler`,
+          `    currentStep = "Creating Sheet Metal Part"`,
+          `    Set swApp = Application.SldWorks`,
+          `    Set swModel = swApp.NewDocument(swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplatePart), 0, 0, 0)`,
+          `    Set swSketchMgr = swModel.SketchManager: Set swFeatMgr = swModel.FeatureManager`,
+          `    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`,
+          `    swSketchMgr.InsertSketch True`,
+          `    swSketchMgr.CreateCenterRectangle 0, 0, 0, (${spec.width} / 2#) * MM_TO_M, (${spec.height} / 2#) * MM_TO_M, 0`,
+          `    swSketchMgr.InsertSketch True`,
+          `    currentStep = "Creating Sheet Metal Base Flange (${spec.thk} mm)"`,
+          `    Set swFeat = swFeatMgr.InsertSheetMetalBaseFlange2(${spec.thk} * MM_TO_M, False, 0.003, 0.1, 0.1, False, 0, 0, 1, Nothing, False, 0, 0.0001, 0.0001, 0.5, True, False, False, False)`,
+          `    Set swPart = swModel`,
+          `    currentStep = "Exporting Flat Pattern DXF"`,
+          `    swPart.ExportFlatPatternView "${exportDir}${spec.partNumber}_Flat.dxf", 1`,
+          `    swModel.ViewZoomtofit2`,
+          `    MsgBox "Sheet Metal & DXF completed for ${spec.partNumber}!", vbInformation, "SW MacroForge"`,
+          `    Exit Sub`,
+          `ErrHandler:`,
+          `    MsgBox "Failed at: " & currentStep & vbCrLf & Err.Description, vbCritical, "SW MacroForge"`,
+          `End Sub`,
+          ``,
+          `Private Function GetRefPlaneName(swM As SldWorks.ModelDoc2, idx As Long) As String`,
+          `    Dim f As SldWorks.Feature, cnt As Long: Set f = swM.FirstFeature`,
+          `    Do While Not f Is Nothing`,
+          `        If f.GetTypeName2 = "RefPlane" Then cnt = cnt + 1: If cnt = idx Then GetRefPlaneName = f.Name: Exit Function`,
+          `        Set f = f.GetNextFeature`,
+          `    Loop`,
+          `    GetRefPlaneName = "Top Plane"`,
+          `End Function`
+        ].join('\n');
+      }
+
+      if (macroType === 'assembly') {
+        return [
+          `Option Explicit`,
+          `Sub main()`,
+          `    Dim swApp As SldWorks.SldWorks, swModel As SldWorks.ModelDoc2, swAssy As SldWorks.AssemblyDoc`,
+          `    Dim swComp1 As SldWorks.Component2, swComp2 As SldWorks.Component2`,
+          `    Dim currentStep As String, mateErr As Long`,
+          `    On Error GoTo ErrHandler`,
+          `    currentStep = "Creating New Assembly"`,
+          `    Set swApp = Application.SldWorks`,
+          `    Set swModel = swApp.NewDocument(swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplateAssembly), 0, 0, 0)`,
+          `    Set swAssy = swModel`,
+          `    currentStep = "Inserting Components"`,
+          `    Set swComp1 = swAssy.AddComponent5("${exportDir}${spec.partNumber}.SLDPRT", 0, "", False, "", 0, 0, 0)`,
+          `    Set swComp2 = swAssy.AddComponent5("${exportDir}Mating_Part.SLDPRT", 0, "", False, "", 0.2, 0, 0)`,
+          `    currentStep = "Adding Concentric Mate (Pre-select faces/axes)"`,
+          `    ' swAssy.AddMate5 swMateCONCENTRIC, swMateAlignALIGNED, False, 0, 0, 0, 0, 0, 0, 0, 0, False, False, 0, mateErr`,
+          `    swModel.ViewZoomtofit2`,
+          `    MsgBox "Assembly macro completed!", vbInformation, "SW MacroForge"`,
+          `    Exit Sub`,
+          `ErrHandler:`,
+          `    MsgBox "Failed at: " & currentStep & vbCrLf & Err.Description, vbCritical, "SW MacroForge"`,
+          `End Sub`
+        ].join('\n');
+      }
+
+      if (macroType === 'drawing') {
+        return [
+          `Option Explicit`,
+          `Sub main()`,
+          `    Dim swApp As SldWorks.SldWorks, swModel As SldWorks.ModelDoc2, swDraw As SldWorks.DrawingDoc`,
+          `    Dim swView As SldWorks.View, swPdf As SldWorks.ExportPdfData`,
+          `    Dim currentStep As String, errC As Long, warnC As Long`,
+          `    On Error GoTo ErrHandler`,
+          `    currentStep = "Creating New Drawing"`,
+          `    Set swApp = Application.SldWorks`,
+          `    Set swModel = swApp.NewDocument(swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplateDrawing), 0, 0, 0)`,
+          `    Set swDraw = swModel`,
+          `    currentStep = "Placing 3 Standard Views + Isometric"`,
+          `    swDraw.Create3rdAngleViews2 "${exportDir}${spec.partNumber}.SLDPRT"`,
+          `    Set swView = swDraw.CreateDrawViewFromModelView3("${exportDir}${spec.partNumber}.SLDPRT", "*Isometric", 0.28, 0.2, 0)`,
+          `    currentStep = "Exporting Multi-Sheet PDF"`,
+          `    Set swPdf = swApp.GetExportFileData(swExportDataFileType_e.swExportPdfData)`,
+          `    swPdf.SetSheets swExportDataSheetsToExport_e.swExportData_ExportAllSheets, Nothing`,
+          `    swModel.Extension.SaveAs "${exportDir}${spec.partNumber}_DWG.pdf", 0, swSaveAsOptions_Silent, swPdf, errC, warnC`,
+          `    swModel.ViewZoomtofit2`,
+          `    MsgBox "Drawing & PDF export completed!", vbInformation, "SW MacroForge"`,
+          `    Exit Sub`,
+          `ErrHandler:`,
+          `    MsgBox "Failed at: " & currentStep & vbCrLf & Err.Description, vbCritical, "SW MacroForge"`,
+          `End Sub`
+        ].join('\n');
+      }
+
+      const lines = [];
+
+      lines.push(`Option Explicit`);
+      lines.push(``);
+      lines.push(`' ============================================================================`);
+      lines.push(`' SolidWorks VBA Macro: ${spec.title} (${spec.partNumber}, Rev ${spec.rev})`);
+      lines.push(`' Generated by SW MacroForge (${state.mode.toUpperCase()} MODE)`);
+      if (instr) lines.push(`' Custom Instruction: ${instr}`);
+      lines.push(`' ============================================================================`);
+      lines.push(``);
+      if (useConvert) {
+        lines.push(`Private Const MM_TO_M As Double = 0.001`);
+        lines.push(`Private Const PI As Double = 3.14159265358979`);
+        lines.push(``);
+      }
+      lines.push(`Sub main()`);
+      lines.push(`    Dim swApp As SldWorks.SldWorks`);
+      lines.push(`    Dim swModel As SldWorks.ModelDoc2`);
+      lines.push(`    Dim swSketchMgr As SldWorks.SketchManager`);
+      lines.push(`    Dim swFeatMgr As SldWorks.FeatureManager`);
+      if (useProps) lines.push(`    Dim swCustProp As SldWorks.CustomPropertyManager`);
+      lines.push(`    Dim swFeat As SldWorks.Feature`);
+      lines.push(`    Dim currentStep As String`);
+      lines.push(`    Dim bRet As Boolean`);
+      lines.push(`    Dim i As Long`);
+      lines.push(``);
+      if (useErr) {
+        lines.push(`    On Error GoTo ErrHandler`);
+        lines.push(``);
+      }
+
+      // Pre-flight
+      lines.push(`    ' --- 1. PRE-FLIGHT CHECKS ---`);
+      lines.push(`    currentStep = "Connecting to SolidWorks"`);
+      lines.push(`    Set swApp = Application.SldWorks`);
+      lines.push(`    If swApp Is Nothing Then Err.Raise vbObjectError + 100, , "SolidWorks instance not found."`);
+      lines.push(``);
+      lines.push(`    currentStep = "Creating New Part Document"`);
+      lines.push(`    Dim partTpl As String`);
+      lines.push(`    partTpl = swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplatePart)`);
+      lines.push(`    If partTpl = "" Then Err.Raise vbObjectError + 101, , "Default Part template not configured."`);
+      lines.push(``);
+      lines.push(`    Set swModel = swApp.NewDocument(partTpl, 0, 0, 0)`);
+      lines.push(`    If swModel Is Nothing Then Err.Raise vbObjectError + 102, , "Failed to create Part document."`);
+      lines.push(`    swModel.Extension.SetUserPreferenceInteger swUserPreferenceIntegerValue_e.swUnitSystem, 0, swUnitSystem_e.swUnitSystem_MMGS`);
+      lines.push(``);
+      lines.push(`    Set swSketchMgr = swModel.SketchManager`);
+      lines.push(`    Set swFeatMgr = swModel.FeatureManager`);
+      lines.push(``);
+
+      // Custom properties
+      if (useProps) {
+        lines.push(`    ' --- 2. CUSTOM PROPERTIES ---`);
+        lines.push(`    currentStep = "Populating Custom Properties"`);
+        lines.push(`    Set swCustProp = swModel.Extension.CustomPropertyManager("")`);
+        lines.push(`    swCustProp.Add3 "PartNumber", swCustomInfoText, "${spec.partNumber}", swCustomPropertyReplaceValue`);
+        lines.push(`    swCustProp.Add3 "Revision", swCustomInfoText, "${spec.rev}", swCustomPropertyReplaceValue`);
+        lines.push(`    swCustProp.Add3 "Title", swCustomInfoText, "${spec.title}", swCustomPropertyReplaceValue`);
+        lines.push(`    swCustProp.Add3 "MaterialSpec", swCustomInfoText, "${spec.material}", swCustomPropertyReplaceValue`);
+        lines.push(`    swCustProp.Add3 "DrawnBy", swCustomInfoText, "${spec.drawn}", swCustomPropertyReplaceValue`);
+        lines.push(`    swCustProp.Add3 "Date", swCustomInfoText, "${spec.date}", swCustomPropertyReplaceValue`);
+        lines.push(``);
+      }
+
+      // Base geometry
+      lines.push(`    ' --- 3. BASE GEOMETRY (${spec.shape}) ---`);
+      lines.push(`    currentStep = "Selecting Top Plane for Base Feature"`);
+      lines.push(`    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`);
+      lines.push(`    If Not bRet Then Err.Raise vbObjectError + 103, , "Could not select 'Top Plane'."`);
+      lines.push(`    swSketchMgr.InsertSketch True`);
+      lines.push(``);
+
+      if (spec.shape === 'CIRCULAR') {
+        lines.push(`    currentStep = "Sketching OD (${spec.od} mm) & Bore (${spec.bore} mm)"`);
+        lines.push(`    swSketchMgr.CreateCircleByRadius 0, 0, 0, (${spec.od.toFixed(2)} / 2#)${scale}`);
+        if (spec.bore > 0) {
+          lines.push(`    swSketchMgr.CreateCircleByRadius 0, 0, 0, (${spec.bore.toFixed(2)} / 2#)${scale}`);
+        }
+      } else {
+        lines.push(`    currentStep = "Sketching Rectangle (${spec.width} x ${spec.height} mm)"`);
+        lines.push(`    swSketchMgr.CreateCenterRectangle 0, 0, 0, (${spec.width.toFixed(2)} / 2#)${scale}, (${spec.height.toFixed(2)} / 2#)${scale}, 0`);
+      }
+
+      lines.push(`    swSketchMgr.InsertSketch True`);
+      lines.push(`    currentStep = "Extruding Base (${spec.thk} mm)"`);
+      lines.push(`    Set swFeat = swFeatMgr.FeatureExtrusion2(True, False, False, 0, 0, ${spec.thk.toFixed(2)}${scale}, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, 0, 0, False)`);
+      lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + 104, , "Base extrusion failed."`);
+      lines.push(`    swFeat.Name = "Base_Body"`);
+      lines.push(``);
+
+      // Pockets
+      if (spec.pockets && spec.pockets.n) {
+        const p = spec.pockets;
+        lines.push(`    ' --- 4. ANNULAR LIGHTENING POCKETS (${p.n}X, Depth ${p.depth} mm, Rib ${p.rib} mm) ---`);
+        lines.push(`    currentStep = "Creating Pocket Cut (${p.n}x pockets)"`);
+        lines.push(`    bRet = swModel.Extension.SelectByID2("", "FACE", ${(p.rin + (p.rout - p.rin) / 2).toFixed(1)}${scale}, ${spec.thk.toFixed(2)}${scale}, 0, False, 0, Nothing, 0)`);
+        lines.push(`    If Not bRet Then Err.Raise vbObjectError + 105, , "Could not select top face for pockets."`);
+        lines.push(`    swSketchMgr.InsertSketch True`);
+        lines.push(`    ' Annular sector sketch: Rin=${p.rin} mm, Rout=${p.rout} mm, Rib=${p.rib} mm`);
+        lines.push(`    Dim rIn As Double, rOut As Double, halfSector As Double`);
+        lines.push(`    rIn = ${p.rin.toFixed(2)}${scale}`);
+        lines.push(`    rOut = ${p.rout.toFixed(2)}${scale}`);
+        lines.push(`    halfSector = (PI / ${p.n}) - ((${p.rib.toFixed(2)}${scale}) / (2# * rIn))`);
+        lines.push(`    swSketchMgr.CreateLine rIn * Cos(-halfSector), rIn * Sin(-halfSector), 0, rOut * Cos(-halfSector), rOut * Sin(-halfSector), 0`);
+        lines.push(`    swSketchMgr.CreateArc 0, 0, 0, rOut * Cos(-halfSector), rOut * Sin(-halfSector), 0, rOut * Cos(halfSector), rOut * Sin(halfSector), 0, 1`);
+        lines.push(`    swSketchMgr.CreateLine rOut * Cos(halfSector), rOut * Sin(halfSector), 0, rIn * Cos(halfSector), rIn * Sin(halfSector), 0`);
+        lines.push(`    swSketchMgr.CreateArc 0, 0, 0, rIn * Cos(halfSector), rIn * Sin(halfSector), 0, rIn * Cos(-halfSector), rIn * Sin(-halfSector), 0, -1`);
+        lines.push(`    swSketchMgr.InsertSketch True`);
+        lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(True, False, False, swEndCondBlind, 0, ${p.depth.toFixed(2)}${scale}, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
+        lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + 106, , "Pocket cut failed."`);
+        lines.push(`    swFeat.Name = "Pocket_Seed"`);
+        lines.push(``);
+      }
+
+      // Hole groups from JSON
+      if (spec.holes && spec.holes.length > 0) {
+        spec.holes.forEach((h, idx) => {
+          const isThru = !h.depth;
+          lines.push(`    ' --- HOLE GROUP ${h.tag || (idx + 1)}: ${h.qty}x DIA ${h.dia} ON PCD ${h.pcd} ---`);
+          lines.push(`    currentStep = "Creating Hole Group ${h.tag || (idx + 1)}"`);
+          lines.push(`    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`);
+          lines.push(`    If Not bRet Then Err.Raise vbObjectError + ${110 + idx}, , "Plane selection failed for Hole Group ${h.tag || (idx + 1)}."`);
+          lines.push(`    swSketchMgr.InsertSketch True`);
+          lines.push(`    Dim pcdR_${idx} As Double, ang_${idx} As Double`);
+          lines.push(`    pcdR_${idx} = (${Number(h.pcd).toFixed(2)} / 2#)${scale}`);
+          if (Array.isArray(h.angles)) {
+            lines.push(`    Dim arr_${idx} As Variant`);
+            lines.push(`    arr_${idx} = Array(${h.angles.map(a => Number(a).toFixed(1) + '#').join(', ')})`);
+            lines.push(`    For i = LBound(arr_${idx}) To UBound(arr_${idx})`);
+            lines.push(`        ang_${idx} = arr_${idx}(i) * (PI / 180#)`);
+          } else {
+            const st = Number(h.start || 0).toFixed(1);
+            const sp = Number(h.step || (360 / h.qty)).toFixed(2);
+            lines.push(`    For i = 0 To ${h.qty - 1}`);
+            lines.push(`        ang_${idx} = (${st}# + i * ${sp}#) * (PI / 180#)`);
+          }
+          lines.push(`        swSketchMgr.CreateCircleByRadius pcdR_${idx} * Cos(ang_${idx}), pcdR_${idx} * Sin(ang_${idx}), 0, (${Number(h.dia).toFixed(2)} / 2#)${scale}`);
+          lines.push(`    Next i`);
+          lines.push(`    swSketchMgr.InsertSketch True`);
+          if (isThru) {
+            lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(True, False, True, swEndCondThroughAll, 0, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
+          } else {
+            lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(True, False, False, swEndCondBlind, 0, ${Number(h.depth).toFixed(2)}${scale}, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
+          }
+          lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + ${120 + idx}, , "Hole Group ${h.tag || (idx + 1)} cut failed."`);
+          lines.push(`    swFeat.Name = "Holes_${h.tag || (idx + 1)}"`);
+          lines.push(``);
+        });
+      } else if (spec.shape === 'RECTANGULAR' && spec.holeQty === 4) {
+        lines.push(`    ' --- 4X CORNER THRU HOLES (DIA ${spec.holeDia} mm, INSET ${spec.holeInset} mm) ---`);
+        lines.push(`    currentStep = "Creating 4x Corner Thru Holes"`);
+        lines.push(`    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`);
+        lines.push(`    swSketchMgr.InsertSketch True`);
+        lines.push(`    Dim hx As Double, hy As Double`);
+        lines.push(`    hx = ((${spec.width} / 2#) - ${spec.holeInset})${scale}`);
+        lines.push(`    hy = ((${spec.height} / 2#) - ${spec.holeInset})${scale}`);
+        lines.push(`    swSketchMgr.CreateCircleByRadius hx, hy, 0, (${spec.holeDia} / 2#)${scale}`);
+        lines.push(`    swSketchMgr.CreateCircleByRadius -hx, hy, 0, (${spec.holeDia} / 2#)${scale}`);
+        lines.push(`    swSketchMgr.CreateCircleByRadius -hx, -hy, 0, (${spec.holeDia} / 2#)${scale}`);
+        lines.push(`    swSketchMgr.CreateCircleByRadius hx, -hy, 0, (${spec.holeDia} / 2#)${scale}`);
+        lines.push(`    swSketchMgr.InsertSketch True`);
+        lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(True, False, True, swEndCondThroughAll, 0, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
+        lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + 125, , "Corner thru holes cut failed."`);
+        lines.push(``);
+        if (spec.cbDia > 0 && spec.cbDepth > 0) {
+          lines.push(`    ' --- 4X COUNTERBORE CUTS (CB DIA ${spec.cbDia} mm x ${spec.cbDepth} mm DP) ---`);
+          lines.push(`    currentStep = "Creating 4x Counterbore Cuts"`);
+          lines.push(`    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`);
+          lines.push(`    swSketchMgr.InsertSketch True`);
+          lines.push(`    swSketchMgr.CreateCircleByRadius hx, hy, 0, (${spec.cbDia} / 2#)${scale}`);
+          lines.push(`    swSketchMgr.CreateCircleByRadius -hx, hy, 0, (${spec.cbDia} / 2#)${scale}`);
+          lines.push(`    swSketchMgr.CreateCircleByRadius -hx, -hy, 0, (${spec.cbDia} / 2#)${scale}`);
+          lines.push(`    swSketchMgr.CreateCircleByRadius hx, -hy, 0, (${spec.cbDia} / 2#)${scale}`);
+          lines.push(`    swSketchMgr.InsertSketch True`);
+          lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(True, False, False, swEndCondBlind, 0, ${spec.cbDepth.toFixed(2)}${scale}, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
+          lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + 126, , "Counterbore cut failed."`);
+          lines.push(``);
+        }
+      }
+
+      if (spec.fillet > 0) {
+        lines.push(`    ' --- EDGE FILLET (${spec.fillet} mm) ---`);
+        lines.push(`    currentStep = "Applying Edge Fillet (${spec.fillet} mm)"`);
+        lines.push(`    ' Pre-select target edges before calling FeatureFillet3 (Mark = 1)`);
+        lines.push(`    Set swFeat = swFeatMgr.FeatureFillet3(195, ${spec.fillet.toFixed(2)}${scale}, 0.01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)`);
+        lines.push(``);
+      }
+
+      if (spec.chamfer > 0) {
+        lines.push(`    ' --- EDGE CHAMFER (${spec.chamfer} mm x 45 deg) ---`);
+        lines.push(`    currentStep = "Applying Edge Chamfer (${spec.chamfer} mm)"`);
+        lines.push(`    Set swFeat = swFeatMgr.FeatureChamfer(${spec.chamfer.toFixed(2)}${scale}, 0.78539816, False)`);
+        lines.push(``);
+      }
+
+      if (spec.shell > 0) {
+        lines.push(`    ' --- SHELL FEATURE (Wall ${spec.shell} mm) ---`);
+        lines.push(`    currentStep = "Shelling Part (${spec.shell} mm)"`);
+        lines.push(`    swModel.InsertFeatureShell ${spec.shell.toFixed(2)}${scale}, False`);
+        lines.push(``);
+      }
+
+      if (spec.equations && typeof spec.equations === 'object') {
+        lines.push(`    ' --- GLOBAL VARIABLES & EQUATIONS ---`);
+        lines.push(`    currentStep = "Adding Equations"`);
+        lines.push(`    Dim swEqMgr As SldWorks.EquationMgr`);
+        lines.push(`    Set swEqMgr = swModel.GetEquationMgr`);
+        Object.entries(spec.equations).forEach(([k, v]) => {
+          lines.push(`    swEqMgr.Add2 -1, """${k}"" = ${v}", True`);
+        });
+        lines.push(``);
+      }
+
+      if (spec.configs && spec.configs.length > 0) {
+        lines.push(`    ' --- CONFIGURATIONS ---`);
+        lines.push(`    currentStep = "Creating Configurations"`);
+        spec.configs.forEach(cfg => {
+          lines.push(`    swModel.AddConfiguration3 "${cfg}", "", "", 0`);
+        });
+        lines.push(``);
+      }
+
+      if (spec.massCheck) {
+        lines.push(`    ' --- MASS PROPERTIES CHECK ---`);
+        lines.push(`    currentStep = "Evaluating Mass Properties"`);
+        lines.push(`    Dim vMass As Variant`);
+        lines.push(`    vMass = swModel.Extension.GetMassProperties2(1, 0, False)`);
+        lines.push(`    If Not IsEmpty(vMass) Then Debug.Print "[MASS] Mass (kg): " & Round(vMass(5), 4)`);
+        lines.push(``);
+      }
+
+      if (useStepExport) {
+        lines.push(`    ' --- EXPORT STEP ---`);
+        lines.push(`    currentStep = "Exporting STEP AP214"`);
+        lines.push(`    Dim errCode As Long, warnCode As Long`);
+        lines.push(`    swModel.Extension.SaveAs "${exportDir}${spec.partNumber}.STEP", swSaveAsCurrentVersion, swSaveAsOptions_Silent, Nothing, errCode, warnCode`);
+        lines.push(``);
+      }
+
+      if (spec.exportDxf) {
+        lines.push(`    ' --- EXPORT FLAT PATTERN / DXF ---`);
+        lines.push(`    currentStep = "Exporting DXF"`);
+        lines.push(`    Dim swPartDxf As SldWorks.PartDoc`);
+        lines.push(`    Set swPartDxf = swModel`);
+        lines.push(`    swPartDxf.ExportFlatPatternView "${exportDir}${spec.partNumber}.dxf", 1`);
+        lines.push(``);
+      }
+
+      lines.push(`    swModel.ViewZoomtofit2`);
+      lines.push(`    Debug.Print "[SUCCESS] Macro completed: ${spec.partNumber}"`);
+      lines.push(`    MsgBox "Macro completed for ${spec.partNumber}!", vbInformation, "SW MacroForge"`);
+      if (useErr) {
+        lines.push(`    Exit Sub`);
+        lines.push(``);
+        lines.push(`ErrHandler:`);
+        lines.push(`    Dim errMsg As String`);
+        lines.push(`    errMsg = "Failed at step: " & currentStep & vbCrLf & "Error #" & Err.Number & ": " & Err.Description`);
+        lines.push(`    Debug.Print "[ERROR] " & errMsg`);
+        lines.push(`    MsgBox errMsg, vbCritical, "SolidWorks Macro Troubleshooter"`);
+      }
+      lines.push(`End Sub`);
+      lines.push(``);
+      lines.push(`Private Function GetRefPlaneName(swM As SldWorks.ModelDoc2, idx As Long) As String`);
+      lines.push(`    Dim f As SldWorks.Feature, cnt As Long`);
+      lines.push(`    Set f = swM.FirstFeature`);
+      lines.push(`    Do While Not f Is Nothing`);
+      lines.push(`        If f.GetTypeName2 = "RefPlane" Then`);
+      lines.push(`            cnt = cnt + 1`);
+      lines.push(`            If cnt = idx Then GetRefPlaneName = f.Name: Exit Function`);
+      lines.push(`        End If`);
+      lines.push(`        Set f = f.GetNextFeature`);
+      lines.push(`    Loop`);
+      lines.push(`    GetRefPlaneName = "Top Plane"`);
+      lines.push(`End Function`);
+
+      return lines.join('\n');
+    }
+
+    // =========================================================================
+    // VBA SYNTAX HIGHLIGHTER
+    // =========================================================================
+    function highlightVBA(code) {
+      const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return code.split('\n').map(line => {
+        let out = esc(line);
+        const cmtIdx = out.indexOf("'");
+        let codePart = cmtIdx >= 0 ? out.slice(0, cmtIdx) : out;
+        let cmtPart = cmtIdx >= 0 ? `<span class="vba-cmt">${out.slice(cmtIdx)}</span>` : '';
+
+        codePart = codePart.replace(/"([^"]*)"/g, '<span class="vba-str">"$1"</span>');
+        codePart = codePart.replace(/\b(Option Explicit|Sub|End Sub|Exit Sub|Dim|As|Const|Private|If|Then|Else|For|To|Next|Not|On Error GoTo|Nothing|True|False|Array|LBound|UBound|Set|MsgBox|Debug\.Print|Err\.Raise)\b/g, '<span class="vba-kw">$1</span>');
+        codePart = codePart.replace(/\b(Double|Long|String|Boolean|Variant)\b/g, '<span class="vba-type">$1</span>');
+        codePart = codePart.replace(/\b(SldWorks\.SldWorks|SldWorks\.ModelDoc2|SldWorks\.PartDoc|SldWorks\.AssemblyDoc|SldWorks\.DrawingDoc|SldWorks\.SketchManager|SldWorks\.FeatureManager|SldWorks\.CustomPropertyManager|SldWorks\.Feature|SldWorks\.SelectionMgr|FeatureExtrusion2|FeatureCut4|FeatureRevolve2|FeatureFillet3|FeatureChamfer|FeatureCircularPattern4|FeatureLinearPattern4|HoleWizard5|SelectByID2|CreateCircleByRadius|CreateCenterRectangle|CreateLine|CreateArc|CreatePolygon|CreateSlot|InsertSketch|ViewZoomtofit2|ForceRebuild3|EditRebuild3|AddComponent5|AddMate5|CreateDrawViewFromModelView3|InsertBomTable4|SetMaterialPropertyName2|SaveAs|Add3|InsertProtrusionBlend|InsertProtrusionSwept4|InsertFeatureShell|InsertRib2|InsertDraft|FeatureMirror|InsertRefPlane|InsertAxis2|GetEquationMgr|AddConfiguration3|GetMassProperties2|InsertSheetMetalBaseFlange2|InsertSheetMetalEdgeFlange|ExportFlatPatternView|InsertStructuralWeldment4|SetSuppression2|ReplaceComponents2|ToolsCheckInterference2|AddDimension2|InsertBalloon2|CreateSectionViewAt5|CreateDetailViewAt4|SetupSheet5|GetSelectedObject6|FirstFeature|GetNextFeature|GetBodies2|SldWorks\.EquationMgr|SketchFillet2|InsertHelix|InsertOffsetSurface|InsertSewRefSurface|InsertTrimSurface|InsertPartingLine|CreateExplodedView|GetPackAndGo|SavePackAndGo|InsertGtol|InsertWeldSymbol3|InsertSurfaceFinishSymbol3|InsertRevisionTable2|GetExportFileData)\b/g, '<span class="vba-api">$1</span>');
+        return codePart + cmtPart;
+      }).join('\n');
+    }
+
+    // =========================================================================
+    // 2D SCHEMATIC & PARAMETER CARDS RENDERER
+    // =========================================================================
+    function renderParamsAndSchematic(spec) {
+      if (spec.shape === 'CIRCULAR') {
+        schematicDimLabel.textContent = `OD ${spec.od} × Bore ${spec.bore} mm`;
+        const maxR = Math.max(spec.od / 2, 10);
+        const s = 340 / maxR;
+        let svg = `<circle cx="0" cy="0" r="${(spec.od / 2) * s}" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5" />`;
+        if (spec.bore > 0) {
+          svg += `<circle cx="0" cy="0" r="${(spec.bore / 2) * s}" fill="#020617" stroke="#60a5fa" stroke-width="2" />`;
+        }
+        if (spec.pockets && spec.pockets.n) {
+          const p = spec.pockets;
+          for (let i = 0; i < p.n; i++) {
+            const centerAng = (i * 2 * Math.PI) / p.n;
+            const halfSpan = (Math.PI / p.n) - (p.rib / (2 * p.rin));
+            const a1 = centerAng - halfSpan;
+            const a2 = centerAng + halfSpan;
+            const r1 = p.rin * s;
+            const r2 = p.rout * s;
+            const x1 = r1 * Math.cos(a1), y1 = r1 * Math.sin(a1);
+            const x2 = r2 * Math.cos(a1), y2 = r2 * Math.sin(a1);
+            const x3 = r2 * Math.cos(a2), y3 = r2 * Math.sin(a2);
+            const x4 = r1 * Math.cos(a2), y4 = r1 * Math.sin(a2);
+            svg += `<path d="M ${x1} ${y1} L ${x2} ${y2} A ${r2} ${r2} 0 0 1 ${x3} ${y3} L ${x4} ${y4} A ${r1} ${r1} 0 0 0 ${x1} ${y1} Z" fill="#0f172a" stroke="#94a3b8" stroke-width="1.5" />`;
+          }
+        }
+        if (spec.holes) {
+          spec.holes.forEach((h, idx) => {
+            const pcdR = (h.pcd / 2) * s;
+            const hr = Math.max((h.dia / 2) * s, 3.5);
+            const color = idx === 0 ? '#34d399' : '#fbbf24';
+            svg += `<circle cx="0" cy="0" r="${pcdR}" fill="none" stroke="${color}" stroke-width="0.8" stroke-dasharray="4 4" opacity="0.5" />`;
+            const count = Array.isArray(h.angles) ? h.angles.length : h.qty;
+            for (let i = 0; i < count; i++) {
+              const deg = Array.isArray(h.angles) ? h.angles[i] : ((h.start || 0) + i * (h.step || 360 / count));
+              const rad = (deg * Math.PI) / 180;
+              svg += `<circle cx="${pcdR * Math.cos(rad)}" cy="${pcdR * Math.sin(rad)}" r="${hr}" fill="#020617" stroke="${color}" stroke-width="1.5" />`;
+            }
+          });
+        }
+        svg += `<line x1="-370" y1="0" x2="370" y2="0" stroke="#334155" stroke-width="1" stroke-dasharray="6 4" />`;
+        svg += `<line x1="0" y1="-370" x2="0" y2="370" stroke="#334155" stroke-width="1" stroke-dasharray="6 4" />`;
+        schematicSvg.innerHTML = svg;
+      } else {
+        schematicDimLabel.textContent = `${spec.width} × ${spec.height} × ${spec.thk} mm`;
+        const maxD = Math.max(spec.width, spec.height, 20);
+        const s = 560 / maxD;
+        const w = spec.width * s, h = spec.height * s;
+        let svg = `<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5" />`;
+        if (spec.holeQty === 4) {
+          const hx = (spec.width / 2 - spec.holeInset) * s;
+          const hy = (spec.height / 2 - spec.holeInset) * s;
+          const hr = Math.max((spec.holeDia / 2) * s, 5);
+          [[-hx,-hy],[hx,-hy],[hx,hy],[-hx,hy]].forEach(([x,y]) => {
+            if (spec.cbDia > 0) {
+              const cbr = Math.max((spec.cbDia / 2) * s, hr + 4);
+              svg += `<circle cx="${x}" cy="${y}" r="${cbr}" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="3 2" />`;
+            }
+            svg += `<circle cx="${x}" cy="${y}" r="${hr}" fill="#020617" stroke="#34d399" stroke-width="2" />`;
+          });
+        }
+        svg += `<text x="0" y="${h/2 + 28}" text-anchor="middle" fill="#38bdf8" font-size="22" font-family="monospace">${spec.width} mm</text>`;
+        svg += `<text x="${w/2 + 28}" y="6" text-anchor="start" fill="#38bdf8" font-size="22" font-family="monospace">${spec.height} mm</text>`;
+        schematicSvg.innerHTML = svg;
+      }
+
+      const metaPairs = [
+        ['Part Number', spec.partNumber],
+        ['Revision', spec.rev],
+        ['Material', spec.material],
+        ['Thickness', `${spec.thk} mm`],
+        ['Shape', spec.shape],
+        ['Drawn / Date', `${spec.drawn} (${spec.date})`]
+      ];
+      parsedMetaGrid.innerHTML = metaPairs.map(([k, v]) => `
+        <div class="bg-slate-900 border border-slate-800 rounded-lg p-2">
+          <div class="text-[10px] uppercase tracking-wider text-slate-500">${k}</div>
+          <div class="text-slate-200 font-medium truncate mt-0.5">${v}</div>
+        </div>
+      `).join('');
+
+      const featItems = [];
+      // Estimated Mass (cm3 * g/cm3 / 1000 = kg)
+      let volMm3 = spec.shape === 'CIRCULAR'
+        ? Math.PI * (Math.pow(spec.od / 2, 2) - Math.pow(spec.bore / 2, 2)) * spec.thk
+        : spec.width * spec.height * spec.thk;
+      if (spec.holeQty === 4) {
+        volMm3 -= 4 * Math.PI * Math.pow(spec.holeDia / 2, 2) * spec.thk;
+        if (spec.cbDia > 0 && spec.cbDepth > 0) volMm3 -= 4 * Math.PI * (Math.pow(spec.cbDia / 2, 2) - Math.pow(spec.holeDia / 2, 2)) * spec.cbDepth;
+      }
+      const estKg = Math.max(0.01, (volMm3 / 1000) * (spec.density || 2.7) / 1000);
+      document.getElementById('estimatedMassBadge').textContent = `Est. Mass: ${estKg.toFixed(2)} kg`;
+
+      if (spec.cbDia > 0 && spec.holeQty === 4) {
+        featItems.push(`4× Corner Counterbore — Ø${spec.cbDia} mm × ${spec.cbDepth} mm DP / Ø${spec.holeDia} mm THRU (Inset ${spec.holeInset} mm)`);
+      }
+      featItems.push(`Base ${spec.shape} Extrusion — ${spec.shape === 'CIRCULAR' ? `OD ${spec.od} mm, Bore ${spec.bore} mm` : `${spec.width} × ${spec.height} mm`}, Thickness ${spec.thk} mm`);
+      if (spec.pockets && spec.pockets.n) {
+        featItems.push(`${spec.pockets.n}× Annular Pockets — Rin ${spec.pockets.rin} mm, Rout ${spec.pockets.rout} mm, Depth ${spec.pockets.depth} mm, Rib ${spec.pockets.rib} mm`);
+      }
+      if (spec.holes) {
+        spec.holes.forEach(h => {
+          featItems.push(`Hole Group ${h.tag}: ${h.qty}× Ø${h.dia} mm on Ø${h.pcd} PCD (${h.depth ? h.depth + ' mm DP' : 'THRU'})`);
+        });
+      }
+      parsedFeaturesList.innerHTML = featItems.map(f => `
+        <div class="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-slate-300">
+          <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0"></span>
+          <span>${f}</span>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // REFRESH & ACTIONS
+    // =========================================================================
+    function refreshAll() {
+      const res = parseDesignData(designInput.value);
+      detectedFormatBadge.textContent = res.format;
+      if (!res.ok) {
+        validationBar.className = 'flex items-center justify-between px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-xs';
+        validationText.className = 'text-rose-300 font-medium';
+        validationText.textContent = res.error;
+        detectedFormatBadge.className = 'text-[10px] uppercase tracking-wider font-semibold text-rose-400';
+        return;
+      }
+
+      validationBar.className = 'flex items-center justify-between px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs';
+      validationText.className = 'text-emerald-300 font-medium';
+      validationText.textContent = `Detected ${res.format} · ${res.fieldCount} fields parsed`;
+      detectedFormatBadge.className = 'text-[10px] uppercase tracking-wider font-semibold text-emerald-400';
+
+      const spec = normalizeSpec(res.data);
+      state.parsed = spec;
+      state.vbaCode = generateVBA(spec);
+      scriptMetaLabel.textContent = `${spec.partNumber} · ${spec.shape} · ${document.getElementById('optTroubleshoot').checked ? 'Troubleshooter Enabled' : 'Standard'}`;
+      vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      document.getElementById('vbaEditTextarea').value = state.vbaCode;
+      renderParamsAndSchematic(spec);
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2200);
+    }
+
+    // Copy to Clipboard (with execCommand fallback)
+    copyCodeBtn.addEventListener('click', () => {
+      const text = state.vbaCode;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => onCopied()).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    });
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      onCopied();
+    }
+
+    function onCopied() {
+      copyBtnText.textContent = 'Copied!';
+      copyCodeBtn.classList.add('border-emerald-500', 'text-emerald-300');
+      showToast('VBA macro copied to clipboard');
+      setTimeout(() => {
+        copyBtnText.textContent = 'Copy';
+        copyCodeBtn.classList.remove('border-emerald-500', 'text-emerald-300');
+      }, 1800);
+    }
+
+    // Download .bas
+    document.getElementById('downloadBasBtn').addEventListener('click', () => {
+      const pn = state.parsed ? state.parsed.partNumber : 'SolidWorks_Macro';
+      const blob = new Blob([`Attribute VB_Name = "SW_${pn.replace(/[^A-Za-z0-9_]/g, '_')}"\n` + state.vbaCode], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${pn}.bas`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded ${pn}.bas`);
+    });
+
+    // File Upload
+    document.getElementById('fileUploadInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        designInput.value = ev.target.result;
+        refreshAll();
+        showToast(`Loaded ${file.name}`);
+      };
+      reader.readAsText(file);
+    });
+
+    // Preset Buttons
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-preset');
+        designInput.value = PRESETS[key];
+        document.querySelectorAll('.preset-btn').forEach(b => {
+          b.className = 'preset-btn px-2 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition';
+        });
+        btn.className = 'preset-btn px-2 py-1 text-[11px] font-medium rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/30 hover:bg-blue-500/30 transition';
+        refreshAll();
+      });
+    });
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('border-blue-500', 'text-white', 'font-semibold');
+          b.classList.add('border-transparent', 'text-slate-400', 'font-medium');
+        });
+        btn.classList.add('border-blue-500', 'text-white', 'font-semibold');
+        btn.classList.remove('border-transparent', 'text-slate-400', 'font-medium');
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById('tab-' + target).classList.remove('hidden');
+      });
+    });
+
+    // Mode Toggle & API Settings Modal
+    const modeOfflineBtn = document.getElementById('modeOfflineBtn');
+    const modeAiBtn = document.getElementById('modeAiBtn');
+    const settingsModal = document.getElementById('settingsModal');
+
+    modeOfflineBtn.addEventListener('click', () => {
+      state.mode = 'offline';
+      modeOfflineBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md transition bg-blue-600 text-white shadow-sm';
+      modeAiBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md transition text-slate-300 hover:text-white';
+      refreshAll();
+    });
+
+    modeAiBtn.addEventListener('click', () => {
+      state.mode = 'ai';
+      modeAiBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md transition bg-cyan-600 text-white shadow-sm';
+      modeOfflineBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md transition text-slate-300 hover:text-white';
+      if (!state.apiKey) {
+        settingsModal.classList.remove('hidden');
+        settingsModal.classList.add('flex');
+      }
+      refreshAll();
+    });
+
+    document.getElementById('openSettingsBtn').addEventListener('click', () => {
+      document.getElementById('aiApiKeyInput').value = state.apiKey;
+      settingsModal.classList.remove('hidden');
+      settingsModal.classList.add('flex');
+    });
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+      settingsModal.classList.add('hidden');
+      settingsModal.classList.remove('flex');
+    });
+    document.getElementById('saveApiKeyBtn').addEventListener('click', () => {
+      state.apiKey = document.getElementById('aiApiKeyInput').value.trim();
+      state.provider = document.getElementById('aiProviderSelect').value;
+      try { localStorage.setItem('sw_macroforge_key', state.apiKey); } catch (e) {}
+      document.getElementById('apiKeyStatusText').textContent = state.apiKey ? 'Key Set' : 'API Key';
+      settingsModal.classList.add('hidden');
+      settingsModal.classList.remove('flex');
+      showToast(state.apiKey ? 'API key saved' : 'API key cleared');
+    });
+    document.getElementById('clearApiKeyBtn').addEventListener('click', () => {
+      state.apiKey = '';
+      document.getElementById('aiApiKeyInput').value = '';
+      try { localStorage.removeItem('sw_macroforge_key'); } catch (e) {}
+      document.getElementById('apiKeyStatusText').textContent = 'API Key';
+    });
+
+    // Troubleshooter
+    document.querySelectorAll('.err-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.getElementById('errorInput').value = chip.getAttribute('data-err');
+      });
+    });
+
+    document.getElementById('diagnoseBtn').addEventListener('click', () => {
+      const err = document.getElementById('errorInput').value.trim().toLowerCase();
+      const box = document.getElementById('diagnosisResult');
+      const title = document.getElementById('diagTitle');
+      const cause = document.getElementById('diagCause');
+      const fix = document.getElementById('diagFix');
+
+      if (!err) {
+        showToast('Paste an error message first');
+        return;
+      }
+      box.classList.remove('hidden');
+      if (err.includes('91') || err.includes('object variable')) {
+        title.textContent = 'VBA Error #91 — Object Variable Not Set';
+        cause.textContent = 'A SolidWorks API call returned Nothing (commonly FeatureExtrusion2, FeatureCut4, or ActiveDoc) because the active sketch was not closed, had self-intersecting contours, or no document was open.';
+        fix.textContent = 'Ensure swSketchMgr.InsertSketch True is called to close the sketch before FeatureExtrusion2, and verify that inner/outer circles do not overlap.';
+      } else if (err.includes('plane') || err.includes('top plane')) {
+        title.textContent = 'Plane Selection Failed (SelectByID2 = False)';
+        cause.textContent = 'Your SolidWorks Part template uses localized or custom plane names (e.g., "Plane1" or a non-English name instead of "Top Plane").';
+        fix.textContent = 'Check the FeatureManager tree in SolidWorks for the exact plane name, or select the first plane by index using swModel.FirstFeature and GetTypeName2 = "RefPlane".';
+      } else if (err.includes('template')) {
+        title.textContent = 'Missing Default Part Template';
+        cause.textContent = 'SolidWorks has no default .prtdot path set in System Options > Default Templates.';
+        fix.textContent = 'In SolidWorks, go to Tools > Options > System Options > Default Templates and assign a valid Part template (.prtdot), or attach to an already-open Part using swApp.ActiveDoc.';
+      } else if (err.includes('face')) {
+        title.textContent = '3D Face Selection Missed (SelectByID2 = False)';
+        cause.textContent = 'Coordinate-based face selection missed the target face because the part thickness or origin orientation differs (Y-up vs Z-up).';
+        fix.textContent = 'Sketch directly on "Top Plane" with Through-All / Offset From Surface end conditions instead of picking a 3D face by coordinates.';
+      } else {
+        title.textContent = 'General SolidWorks API Troubleshooting';
+        cause.textContent = 'The SolidWorks API rejected a parameter, selection, or unit scale.';
+        fix.textContent = 'Check the VBA Immediate Window (Ctrl+G) for the [ERROR] trace showing the exact currentStep, and verify all dimensions are in meters (mm * 0.001) and angles in radians.';
+      }
+    });
+
+    // =========================================================================
+    // SOLIDWORKS VBA API COMMANDS LIBRARY (OFFLINE)
+    // =========================================================================
+    const SW_COMMANDS = [
+      // Document & Units (7)
+      { cat: 'Document', name: 'NewDocument (Part / Assembly / Drawing)', desc: 'Create a new SolidWorks document using default template.', code: `Dim tpl As String\ntpl = swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplatePart)\nSet swModel = swApp.NewDocument(tpl, 0, 0, 0)` },
+      { cat: 'Document', name: 'ActiveDoc & GetType Check', desc: 'Attach to currently open document and verify Part/Assembly/Drawing.', code: `Set swModel = swApp.ActiveDoc\nIf swModel Is Nothing Then Err.Raise vbObjectError + 100, , "No active document."\nIf swModel.GetType <> swDocumentTypes_e.swDocPART Then Err.Raise vbObjectError + 101, , "Open a Part."` },
+      { cat: 'Document', name: 'SetUserPreferenceInteger (MMGS Units)', desc: 'Switch active document units to Millimeter-Gram-Second (MMGS).', code: `swModel.Extension.SetUserPreferenceInteger swUserPreferenceIntegerValue_e.swUnitSystem, 0, swUnitSystem_e.swUnitSystem_MMGS` },
+      { cat: 'Document', name: 'SelectByID2', desc: 'Select plane, face, edge, or feature by name or 3D coordinates.', code: `bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)\nIf Not bRet Then Err.Raise vbObjectError + 103, , "Selection failed."` },
+      { cat: 'Document', name: 'ForceRebuild3 & EditRebuild3', desc: 'Force a full top-level rebuild of all features and equations.', code: `bRet = swModel.ForceRebuild3(False)` },
+      { cat: 'Document', name: 'GetEquationMgr & Add2 (Global Variables)', desc: 'Add parametric global variables or equations to the model.', code: `Dim swEqMgr As SldWorks.EquationMgr\nSet swEqMgr = swModel.GetEquationMgr\nswEqMgr.Add2 -1, """OD"" = 720", True` },
+      { cat: 'Document', name: 'AddConfiguration3', desc: 'Create a new part or assembly configuration.', code: `swModel.AddConfiguration3 "Rev_A1", "Machined State", "", 0` },
+
+      // Sketching (8)
+      { cat: 'Sketch', name: 'InsertSketch & CreateCircleByRadius', desc: 'Open a 2D sketch and draw a circle (radius in meters).', code: `swSketchMgr.InsertSketch True\nswSketchMgr.CreateCircleByRadius 0, 0, 0, (50# / 2#) * 0.001\nswSketchMgr.InsertSketch True` },
+      { cat: 'Sketch', name: 'CreateCenterRectangle', desc: 'Draw a rectangle centered at (X, Y) using half-width & half-height.', code: `swSketchMgr.CreateCenterRectangle 0, 0, 0, 0.1, 0.05, 0` },
+      { cat: 'Sketch', name: 'CreateCornerRectangle', desc: 'Draw a rectangle from corner 1 to corner 2.', code: `swSketchMgr.CreateCornerRectangle 0, 0, 0, 0.2, 0.1, 0` },
+      { cat: 'Sketch', name: 'CreateLine & CreateArc', desc: 'Draw line segments and centerpoint arcs.', code: `swSketchMgr.CreateLine 0, 0, 0, 0.1, 0, 0\nswSketchMgr.CreateArc 0, 0, 0, 0.1, 0, 0, 0, 0.1, 0, 1` },
+      { cat: 'Sketch', name: 'CreateCenterline', desc: 'Create a construction centerline for revolve or mirror.', code: `swSketchMgr.CreateCenterline 0, -0.1, 0, 0, 0.1, 0` },
+      { cat: 'Sketch', name: 'CreatePolygon', desc: 'Create a regular polygon (e.g., 6-sided hex) in active sketch.', code: `swSketchMgr.CreatePolygon 0, 0, 0, 0.02, 0, 0, 6, True` },
+      { cat: 'Sketch', name: 'CreateSlot', desc: 'Create a straight or arc slot in active sketch.', code: `swSketchMgr.CreateSlot 0, 0, 0, 0, 0.05, 0, 0, 0.01, 0, 0.01, 0.05, 0, 1, False` },
+      { cat: 'Sketch', name: 'Insert3DSketch', desc: 'Start or close a 3D sketch for weldments, sweeps, or routing.', code: `swSketchMgr.Insert3DSketch True\nswSketchMgr.CreateLine 0, 0, 0, 0.1, 0.1, 0.1\nswSketchMgr.Insert3DSketch True` },
+
+      // Features & Cuts (10)
+      { cat: 'Feature', name: 'FeatureExtrusion2 (Boss Extrude)', desc: 'Extrude active closed sketch into a solid boss.', code: `Set swFeat = swFeatMgr.FeatureExtrusion2(True, False, False, 0, 0, 0.025, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, 0, 0, False)` },
+      { cat: 'Feature', name: 'FeatureCut4 (Cut Extrude)', desc: 'Cut active sketch through all or blind depth.', code: `Set swFeat = swFeatMgr.FeatureCut4(True, False, False, swEndCondBlind, 0, 0.015, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)` },
+      { cat: 'Feature', name: 'FeatureRevolve2 (Revolved Boss)', desc: 'Revolve active sketch profile 360 deg around centerline.', code: `Set swFeat = swFeatMgr.FeatureRevolve2(True, True, False, False, False, False, 0, 0, 2 * 3.14159265358979, 0, False, False, 0.01, 0.01, 0, 0, 0, True, True, True)` },
+      { cat: 'Feature', name: 'InsertProtrusionBlend (Loft)', desc: 'Create a Loft Boss between pre-selected profiles (Mark = 1).', code: `Set swFeat = swFeatMgr.InsertProtrusionBlend(False, True, False, 1, 0, 0, 1, 1, True, True, False, 0, 0, 0, True, True, True)` },
+      { cat: 'Feature', name: 'InsertProtrusionSwept4 (Sweep)', desc: 'Sweep profile (Mark = 1) along path (Mark = 4).', code: `Set swFeat = swFeatMgr.InsertProtrusionSwept4(False, False, 0, False, False, 0, 0, False, 0, 0, 0, 0, True, True, True, 0, True, False, 0, 0)` },
+      { cat: 'Feature', name: 'InsertFeatureShell (Shell)', desc: 'Hollow out a solid body with uniform wall thickness.', code: `swModel.InsertFeatureShell 0.003, False` },
+      { cat: 'Feature', name: 'InsertRib2 (Structural Rib)', desc: 'Create a rib from an open sketch profile.', code: `swModel.InsertRib2 False, False, 0.01, 1, True, False, False, 0, False, False` },
+      { cat: 'Feature', name: 'InsertDraft (Draft Angle)', desc: 'Apply draft angle to pre-selected faces (Mark = 2) from neutral plane (Mark = 1).', code: `swModel.InsertDraft 0.0523599, False, False, 0, False` },
+      { cat: 'Feature', name: 'HoleWizard5 (Standard Hole)', desc: 'Create an ISO/ANSI standard tapped, clearance, or dowel hole.', code: `Set swFeat = swFeatMgr.HoleWizard5(swWzdHole, swStandardISOMetric, swStandardISOMetricDrill, "M8", swEndCondThroughAll, 0.009, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", False, True, True, True, True, False)` },
+      { cat: 'Feature', name: 'InsertRefPlane & InsertAxis2', desc: 'Create an offset reference plane or axis from selected entities.', code: `Set swFeat = swFeatMgr.InsertRefPlane(8, 0.05, 0, 0, 0, 0)` },
+
+      // Patterns & Fillets (5)
+      { cat: 'Pattern', name: 'FeatureFillet3 (Constant Radius Fillet)', desc: 'Apply fillet to pre-selected edges (Mark = 1).', code: `Set swFeat = swFeatMgr.FeatureFillet3(195, 0.005, 0.01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)` },
+      { cat: 'Pattern', name: 'FeatureChamfer', desc: 'Apply 45-degree edge break chamfer (e.g., 0.5 mm).', code: `Set swFeat = swFeatMgr.FeatureChamfer(0.0005, 0.785398, False)` },
+      { cat: 'Pattern', name: 'FeatureCircularPattern4', desc: 'Pattern selected feature (Mark=4) around selected axis (Mark=1).', code: `Set swFeat = swFeatMgr.FeatureCircularPattern4(6, 1.04719755, False, "NULL", False, True, False)` },
+      { cat: 'Pattern', name: 'FeatureLinearPattern4', desc: 'Linearly pattern selected feature along 1 or 2 directions.', code: `Set swFeat = swFeatMgr.FeatureLinearPattern4(4, 0.05, 1, 0.05, False, False, "NULL", "NULL", False, False, False, False, False, False, True, True, False, False, 0, 0)` },
+      { cat: 'Pattern', name: 'FeatureMirror', desc: 'Mirror selected feature (Mark=1) or body across selected plane (Mark=2).', code: `Set swFeat = swFeatMgr.FeatureMirror(False, False, False, False)` },
+
+      // Sheet Metal & Weldments (5)
+      { cat: 'SheetMetal', name: 'InsertSheetMetalBaseFlange2', desc: 'Create a Sheet Metal Base Flange with thickness and bend radius.', code: `Set swFeat = swFeatMgr.InsertSheetMetalBaseFlange2(0.002, False, 0.003, 0.1, 0.1, False, 0, 0, 1, Nothing, False, 0, 0.0001, 0.0001, 0.5, True, False, False, False)` },
+      { cat: 'SheetMetal', name: 'InsertSheetMetalEdgeFlange', desc: 'Add an Edge Flange along pre-selected sheet metal edges.', code: `Set swFeat = swFeatMgr.InsertSheetMetalEdgeFlange(0, 1.570796, 0.025, 0, 0, 0, 0, 0, 0, 0.003, 0, 0, 0)` },
+      { cat: 'SheetMetal', name: 'ExportFlatPatternView (DXF)', desc: 'Export unfolded Sheet Metal flat pattern directly to DXF.', code: `Dim swPart As SldWorks.PartDoc\nSet swPart = swModel\nbRet = swPart.ExportFlatPatternView("C:\\Temp\\FlatPattern.dxf", 1)` },
+      { cat: 'SheetMetal', name: 'InsertWeldmentFeature', desc: 'Convert part into a Weldment environment.', code: `Set swFeat = swFeatMgr.InsertWeldmentFeature()` },
+      { cat: 'SheetMetal', name: 'InsertStructuralWeldment4', desc: 'Create structural weldment member along selected 3D sketch segments.', code: `Set swFeat = swFeatMgr.InsertStructuralWeldment4("C:\\Program Files\\SOLIDWORKS Corp\\SOLIDWORKS\\lang\\english\\weldment profiles\\iso\\pipe\\21.3 x 2.3.sldlfp", 1, False, Nothing)` },
+
+      // Assemblies & Mates (6)
+      { cat: 'Assembly', name: 'AddComponent5 (Insert Part)', desc: 'Insert a part or subassembly into an active AssemblyDoc.', code: `Dim swAssy As SldWorks.AssemblyDoc\nSet swAssy = swModel\nSet swComp = swAssy.AddComponent5("C:\\Parts\\Part1.SLDPRT", swAddComponentConfigOptions_CurrentSelectedConfig, "", False, "", 0, 0, 0)` },
+      { cat: 'Assembly', name: 'AddMate5 (Coincident / Concentric)', desc: 'Mate two pre-selected faces or axes in an assembly.', code: `Dim mateErr As Long\nswAssy.AddMate5 swMateCONCENTRIC, swMateAlignALIGNED, False, 0, 0, 0, 0, 0, 0, 0, 0, False, False, 0, mateErr` },
+      { cat: 'Assembly', name: 'SetSuppression2 (Suppress/Resolve)', desc: 'Suppress or resolve an assembly component.', code: `swComp.SetSuppression2 swComponentSuppressionState_e.swComponentSuppressed` },
+      { cat: 'Assembly', name: 'ReplaceComponents2', desc: 'Swap an existing assembly component with a new part file.', code: `bRet = swAssy.ReplaceComponents2("C:\\Parts\\NewPart.SLDPRT", "", False, 0, True)` },
+      { cat: 'Assembly', name: 'ToolsCheckInterference2', desc: 'Run interference detection across assembly components.', code: `Dim vInts As Variant\nvInts = swAssy.ToolsCheckInterference2(Nothing, False, False, False, False, False)` },
+      { cat: 'Assembly', name: 'GetComponents (Loop All Parts)', desc: 'Iterate through every component in an assembly.', code: `Dim vComps As Variant, c As Variant\nvComps = swAssy.GetComponents(True)\nFor Each c In vComps\n    Debug.Print c.Name2\nNext c` },
+
+      // Drawings & BOM (6)
+      { cat: 'Drawing', name: 'CreateDrawViewFromModelView3', desc: 'Place a standard orthographic or isometric view on a drawing sheet.', code: `Dim swDraw As SldWorks.DrawingDoc\nSet swDraw = swModel\nSet swView = swDraw.CreateDrawViewFromModelView3("C:\\Parts\\Part1.SLDPRT", "*Top", 0.15, 0.15, 0)` },
+      { cat: 'Drawing', name: 'CreateSectionViewAt5', desc: 'Create a section view from a pre-selected sketch line.', code: `Set swView = swDraw.CreateSectionViewAt5(0.25, 0.15, 0, "A", 0, Nothing, 0)` },
+      { cat: 'Drawing', name: 'CreateDetailViewAt4', desc: 'Create a detail view from a pre-selected detail circle.', code: `Set swView = swDraw.CreateDetailViewAt4(0.3, 0.2, 0, 0, 2#, 1#, "B", 0, True)` },
+      { cat: 'Drawing', name: 'InsertBomTable4', desc: 'Insert a Bill of Materials table anchored to a drawing view.', code: `Set swBom = swView.InsertBomTable4(False, 0.3, 0.25, swBomType_TopLevelOnly, "", "bom-standard.sldbomtbt", False, 0, False)` },
+      { cat: 'Drawing', name: 'AddDimension2 & InsertBalloon2', desc: 'Add smart dimensions or BOM balloons to selected drawing entities.', code: `swModel.AddDimension2 0.15, 0.2, 0` },
+      { cat: 'Drawing', name: 'SetupSheet5 (Sheet Size & Format)', desc: 'Change drawing sheet paper size, scale, and template.', code: `bRet = swDraw.SetupSheet5("Sheet1", swDwgPaperA3size, swDwgTemplateA3size, 1, 2, False, "a3.slddrt", 0.42, 0.297, "Default", True)` },
+
+      // Selection & Traversal (4)
+      { cat: 'Traversal', name: 'SelectionMgr.GetSelectedObject6', desc: 'Read the currently selected Face, Edge, Sketch, or Component.', code: `Dim swSelMgr As SldWorks.SelectionMgr, selObj As Object\nSet swSelMgr = swModel.SelectionManager\nSet selObj = swSelMgr.GetSelectedObject6(1, -1)` },
+      { cat: 'Traversal', name: 'FirstFeature / GetNextFeature', desc: 'Traverse all features in the FeatureManager design tree.', code: `Set swFeat = swModel.FirstFeature\nDo While Not swFeat Is Nothing\n    Debug.Print swFeat.Name & " (" & swFeat.GetTypeName2 & ")"\n    Set swFeat = swFeat.GetNextFeature\nLoop` },
+      { cat: 'Traversal', name: 'GetBodies2 (Solid / Surface Bodies)', desc: 'Get all solid bodies in a Part document.', code: `Dim vBodies As Variant\nvBodies = swPart.GetBodies2(swBodyType_e.swSolidBody, True)` },
+      { cat: 'Traversal', name: 'GetMassProperties2 (Mass / CG / Inertia)', desc: 'Compute volume, surface area, mass, and center of mass.', code: `Dim vMass As Variant\nvMass = swModel.Extension.GetMassProperties2(1, 0, False)\nIf Not IsEmpty(vMass) Then Debug.Print "Mass (kg): " & vMass(5)` },
+
+      // Properties & Export (4)
+      { cat: 'Export', name: 'CustomPropertyManager.Add3', desc: 'Write PartNumber, Revision, Material, and Notes to File Properties.', code: `Set swCustProp = swModel.Extension.CustomPropertyManager("")\nswCustProp.Add3 "PartNumber", swCustomInfoText, "HL-MGSE-P01", swCustomPropertyReplaceValue` },
+      { cat: 'Export', name: 'SetMaterialPropertyName2', desc: 'Assign a SolidWorks Material database entry to the part.', code: `Dim swPart As SldWorks.PartDoc\nSet swPart = swModel\nswPart.SetMaterialPropertyName2 "Default", "SOLIDWORKS Materials.sldmat", "7075-T6 (SS)"` },
+      { cat: 'Export', name: 'SaveAs (STEP / PDF / DXF / IGES)', desc: 'Export active Part/Assembly/Drawing silently to STEP or PDF.', code: `Dim errC As Long, warnC As Long\nswModel.Extension.SaveAs "C:\\Temp\\Output.STEP", swSaveAsCurrentVersion, swSaveAsOptions_Silent, Nothing, errC, warnC` },
+      { cat: 'Export', name: 'ViewZoomtofit2', desc: 'Fit the entire 3D model or drawing cleanly inside the viewport.', code: `swModel.ViewZoomtofit2` },
+
+      // Sketch Extras (2)
+      { cat: 'Sketch', name: 'SketchFillet2 (2D Sketch Fillet)', desc: 'Add a tangent fillet between two selected 2D sketch entities.', code: `swSketchMgr.SketchFillet2 0.005, swConstrainedCorner_e.swConstrainedCornerMaintain` },
+      { cat: 'Sketch', name: 'InsertHelix (Helix / Spiral Curve)', desc: 'Create a helix or spiral from a selected sketch circle.', code: `swModel.InsertHelix False, True, False, False, swHelixDefinedBy_e.swHelixDefinedByPitchAndRevolution, 0.05, 0.005, 10, 0, 0` },
+
+      // Surfaces & Mold Tools (4)
+      { cat: 'Surface', name: 'InsertOffsetSurface', desc: 'Create an offset or zero-offset copy of pre-selected faces.', code: `swModel.InsertOffsetSurface 0.002, False` },
+      { cat: 'Surface', name: 'InsertSewRefSurface (Knit Surfaces)', desc: 'Knit multiple surface bodies into a single surface or solid.', code: `Set swFeat = swFeatMgr.InsertSewRefSurface(True, False, False, 0.0001, 0.0001)` },
+      { cat: 'Surface', name: 'InsertTrimSurface', desc: 'Trim surface bodies using a pre-selected trim tool.', code: `Set swFeat = swFeatMgr.InsertTrimSurface(True, False, False, 0.0001, False)` },
+      { cat: 'Surface', name: 'InsertPartingLine (Mold Tool)', desc: 'Create a mold parting line from selected pull direction and edges.', code: `Set swFeat = swFeatMgr.InsertPartingLine(0.0523599, True, False)` },
+
+      // Assembly Extras (2)
+      { cat: 'Assembly', name: 'CreateExplodedView', desc: 'Create a new exploded view configuration in the active assembly.', code: `swAssy.CreateExplodedView` },
+      { cat: 'Assembly', name: 'PackAndGo (Save Assembly & References)', desc: 'Package an assembly and all referenced parts/drawings to a folder.', code: `Dim swPackGo As SldWorks.PackAndGo\nSet swPackGo = swModel.Extension.GetPackAndGo\nswPackGo.SetSaveToName True, "C:\\Temp\\PackAndGo\\"\nswModel.Extension.SavePackAndGo swPackGo` },
+
+      // Drawing Annotations & Multi-Sheet PDF (4)
+      { cat: 'Drawing', name: 'InsertGtol (GD&T Frame)', desc: 'Insert a Geometric Tolerance frame (Flatness, Parallelism, Position).', code: `Dim swGtol As SldWorks.Gtol\nSet swGtol = swModel.InsertGtol` },
+      { cat: 'Drawing', name: 'InsertWeldSymbol3 & SurfaceFinish', desc: 'Insert weld or surface finish roughness symbols onto drawing.', code: `Dim swSf As SldWorks.SFSymbol\nSet swSf = swModel.InsertSurfaceFinishSymbol3(0, 0, 0.15, 0.2, 0, 0, "Ra 1.6", "", "", "", "", "", "")` },
+      { cat: 'Drawing', name: 'InsertRevisionTable2', desc: 'Add a drawing Revision Table anchored to the sheet.', code: `Set swRevTbl = swDraw.GetCurrentSheet.InsertRevisionTable2(True, 0.35, 0.28, swBOMConfigurationAnchorType_e.swBOMConfigurationAnchor_TopRight, "standard revision block.sldrevtbt", 0, False)` },
+      { cat: 'Export', name: 'ExportPdfData (Multi-Sheet Drawing PDF)', desc: 'Export specific or all drawing sheets cleanly to PDF.', code: `Dim swPdf As SldWorks.ExportPdfData, errC As Long, warnC As Long\nSet swPdf = swApp.GetExportFileData(swExportDataFileType_e.swExportPdfData)\nswPdf.SetSheets swExportDataSheetsToExport_e.swExportData_ExportAllSheets, Nothing\nswModel.Extension.SaveAs "C:\\Temp\\Drawing.pdf", 0, swSaveAsOptions_Silent, swPdf, errC, warnC` },
+
+      // Simulation, PDM, Routing & Batch Automation (13)
+      { cat: 'Enterprise', name: 'COSMOSWorks Simulation Study', desc: 'Initialize SolidWorks Simulation add-in and create a Static FEA study.', code: `Dim swSim As Object, swStudyMgr As Object, swStudy As Object\nSet swSim = swApp.GetAddInObject("SldWorks.Simulation")\nSet swStudyMgr = swSim.CosmosWorks.ActiveDoc.StudyManager\nSet swStudy = swStudyMgr.CreateNewStudy3("Static_1", 0, 0, Nothing)` },
+      { cat: 'Enterprise', name: 'Simulation Fixed Restraint & Force', desc: 'Apply Fixed Geometry restraint and external Force load to selected faces.', code: `swStudy.LoadsAndRestraintsManager.AddRestraint 0, vFaces, Nothing, errCode\nswStudy.LoadsAndRestraintsManager.AddForce3 1, 0, -1, 0, 0, 0, 0, False, False, 0, 0, 0, 1000#, vFaces, Nothing, False, errCode` },
+      { cat: 'Enterprise', name: 'Simulation Mesh & RunAnalysis', desc: 'Generate FEA mesh and run the Simulation study.', code: `swStudy.CreateMesh 0, 0.005, 0.0005\nswStudy.RunAnalysis` },
+      { cat: 'Enterprise', name: 'PDM Vault LoginAuto', desc: 'Log into a SolidWorks PDM Professional vault automatically.', code: `Dim vault As Object\nSet vault = CreateObject("ConisioLib.EdmVault")\nvault.LoginAuto "MyPDMVault", 0` },
+      { cat: 'Enterprise', name: 'PDM Check-Out (LockFile)', desc: 'Check out a SolidWorks file from PDM vault before editing.', code: `Dim pdmFile As Object, pdmFolder As Object\nSet pdmFile = vault.GetFileFromPath("C:\\Vault\\Part1.SLDPRT", pdmFolder)\npdmFile.LockFile pdmFolder.ID, 0` },
+      { cat: 'Enterprise', name: 'PDM Check-In (UnlockFile)', desc: 'Check in modified file to PDM vault with version comment.', code: `pdmFile.UnlockFile 0, "Updated via SW MacroForge"` },
+      { cat: 'Enterprise', name: 'Routing Manager (Piping / Tubing)', desc: 'Access SolidWorks Routing add-in for pipe or cable routes.', code: `Dim swRoute As Object\nSet swRoute = swApp.GetAddInObject("SolidWorks.Routing")` },
+      { cat: 'Enterprise', name: 'Batch Process Folder (.SLDPRT -> STEP)', desc: 'Loop through every .SLDPRT file in a folder and export STEP silently.', code: `Dim fName As String, fPath As String\nfPath = "C:\\Parts\\"\nfName = Dir(fPath & "*.SLDPRT")\nDo While fName <> ""\n    Set swModel = swApp.OpenDoc6(fPath & fName, swDocPART, swOpenDocOptions_Silent, "", errC, warnC)\n    swModel.Extension.SaveAs fPath & Replace(fName, ".SLDPRT", ".STEP"), 0, swSaveAsOptions_Silent, Nothing, errC, warnC\n    swApp.CloseDoc swModel.GetTitle\n    fName = Dir()\nLoop` },
+      { cat: 'Enterprise', name: 'Suppress / Unsuppress Feature by Name', desc: 'Suppress or unsuppress any feature in the FeatureManager tree.', code: `bRet = swModel.Extension.SelectByID2("Pocket_Seed", "BODYFEATURE", 0, 0, 0, False, 0, Nothing, 0)\nswModel.EditSuppress2` },
+      { cat: 'Enterprise', name: 'InsertNote (Drawing Annotation)', desc: 'Place a text note or callout on the active drawing sheet.', code: `Dim swNote As SldWorks.Note\nSet swNote = swModel.InsertNote("ALL DIMENSIONS IN MM. DO NOT SCALE.")` },
+      { cat: 'Enterprise', name: 'SelectByMark (Multi-Entity Selection)', desc: 'Append selections with specific Mark values for Loft/Sweep/Pattern.', code: `bRet = swModel.Extension.SelectByID2("Axis1", "AXIS", 0, 0, 0, True, 1, Nothing, 0)\nbRet = swModel.Extension.SelectByID2("Pocket_Seed", "BODYFEATURE", 0, 0, 0, True, 4, Nothing, 0)` },
+      { cat: 'Enterprise', name: 'CustomPropertyManager.GetAll2', desc: 'Read all existing custom properties from a Part or Assembly.', code: `Dim vNames As Variant, vTypes As Variant, vVals As Variant\nswCustProp.GetAll2 vNames, vTypes, vVals, Nothing` },
+      { cat: 'Enterprise', name: 'CloseDoc & Quit SolidWorks', desc: 'Cleanly close active document after batch export.', code: `swApp.CloseDoc swModel.GetTitle` }
+    ];
+
+    let activeCmdCat = 'All';
+    function renderCommands() {
+      const q = (document.getElementById('cmdSearchInput').value || '').toLowerCase().trim();
+      const filtered = SW_COMMANDS.filter(c => {
+        const matchCat = activeCmdCat === 'All' || c.cat === activeCmdCat;
+        const matchQ = !q || c.name.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q) || c.code.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+      const container = document.getElementById('cmdListContainer');
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="text-xs text-slate-400 p-4 text-center border border-slate-800 rounded-lg">No matching SolidWorks API commands found.</div>`;
+        return;
+      }
+      container.innerHTML = filtered.map((c, idx) => `
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-semibold mr-1.5">${c.cat}</span>
+              <span class="text-xs font-semibold text-white">${c.name}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-cmd-idx="${SW_COMMANDS.indexOf(c)}" class="cmd-copy-btn px-2 py-1 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Copy</button>
+              <button type="button" data-cmd-idx="${SW_COMMANDS.indexOf(c)}" class="cmd-insert-btn px-2 py-1 text-[11px] rounded bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/30">Insert into Script</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400">${c.desc}</p>
+          <pre class="text-[11px] bg-slate-900 border border-slate-800/80 rounded p-2 text-slate-200 overflow-x-auto">${c.code.replace(/</g, '&lt;')}</pre>
+        </div>
+      `).join('');
+
+      container.querySelectorAll('.cmd-copy-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = SW_COMMANDS[Number(btn.getAttribute('data-cmd-idx'))];
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(item.code).catch(() => {});
+          }
+          showToast(`Copied ${item.name}`);
+        });
+      });
+
+      container.querySelectorAll('.cmd-insert-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = SW_COMMANDS[Number(btn.getAttribute('data-cmd-idx'))];
+          const snippet = `\n    ' --- INSERTED: ${item.name} ---\n    currentStep = "${item.name}"\n` + item.code.split('\n').map(l => '    ' + l).join('\n') + '\n';
+          const editTa = document.getElementById('vbaEditTextarea');
+          if (!editTa.classList.contains('hidden')) {
+            const pos = editTa.selectionStart || state.vbaCode.length;
+            state.vbaCode = state.vbaCode.slice(0, pos) + snippet + state.vbaCode.slice(pos);
+          } else if (state.vbaCode.includes('swModel.ViewZoomtofit2')) {
+            state.vbaCode = state.vbaCode.replace('    swModel.ViewZoomtofit2', snippet + '\n    swModel.ViewZoomtofit2');
+          } else {
+            state.vbaCode += '\n' + snippet;
+          }
+          vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+          editTa.value = state.vbaCode;
+      document.getElementById('vbaEditTextarea').value = state.vbaCode;
+          document.querySelector('[data-tab="script"]').click();
+          showToast(`Inserted ${item.name} into VBA Script`);
+        });
+      });
+    }
+
+    document.getElementById('cmdSearchInput').addEventListener('input', renderCommands);
+    document.querySelectorAll('.cmd-cat-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeCmdCat = btn.getAttribute('data-cat');
+        document.querySelectorAll('.cmd-cat-btn').forEach(b => {
+          b.className = 'cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 hover:bg-slate-700';
+        });
+        btn.className = 'cmd-cat-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-blue-600 text-white';
+        renderCommands();
+      });
+    });
+
+    // AI Mode Live Generator
+    async function generateWithAI() {
+      const btn = document.getElementById('generateBtn');
+      const raw = designInput.value.trim();
+      const instr = document.getElementById('userInstruction').value.trim();
+      if (!state.apiKey) {
+        showToast('Add an API Key first or switch to Offline Engine');
+        settingsModal.classList.remove('hidden');
+        settingsModal.classList.add('flex');
+        return;
+      }
+      btn.disabled = true;
+      btn.querySelector('span').textContent = 'Generating via AI...';
+      const systemPrompt = 'You are a SolidWorks VBA API expert. Convert the user design data into a complete, runnable SolidWorks VBA macro using Option Explicit, internal meters/radians conversion, explicit SelectByID2/Feature null checks, currentStep tracking, and On Error GoTo ErrHandler. Return ONLY raw VBA code.';
+      const userPrompt = `Design Data:\n${raw}\n\nInstructions: ${instr || 'Create SolidWorks Part with full troubleshooting.'}`;
+
+      try {
+        let aiText = '';
+        if (state.provider === 'gemini') {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: systemPrompt + '\n\n' + userPrompt }] }] })
+          });
+          const json = await resp.json();
+          if (!resp.ok) throw new Error(json.error?.message || 'Gemini API request failed');
+          aiText = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        } else {
+          const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${state.apiKey}` },
+            body: JSON.stringify({
+              model: 'gpt-4o',
+              messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }]
+            })
+          });
+          const json = await resp.json();
+          if (!resp.ok) throw new Error(json.error?.message || 'OpenAI API request failed');
+          aiText = json.choices?.[0]?.message?.content || '';
+        }
+        const cleaned = aiText.replace(/^```(?:vb|vba)?\s*/i, '').replace(/```\s*$/i, '').trim();
+        if (cleaned) {
+          state.vbaCode = cleaned;
+          scriptMetaLabel.textContent = `AI Generated (${state.provider.toUpperCase()}) · Troubleshooter Enabled`;
+          vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      document.getElementById('vbaEditTextarea').value = state.vbaCode;
+          showToast('AI VBA Macro generated');
+        }
+      } catch (err) {
+        showToast('AI Error: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.querySelector('span').textContent = 'Generate SolidWorks VBA Macro';
+      }
+    }
+
+    // Live Bindings
+    document.getElementById('generateBtn').addEventListener('click', () => {
+      if (state.mode === 'ai') {
+        generateWithAI();
+      } else {
+        refreshAll();
+        pushHistory(state.parsed ? state.parsed.partNumber : 'Macro');
+        showToast('VBA Macro regenerated (Offline)');
+      }
+    });
+    renderCommands();
+    ['optTroubleshoot', 'optCustProps', 'optUnitConvert', 'optExportStep'].forEach(id => {
+      document.getElementById(id).addEventListener('change', refreshAll);
+    });
+    designInput.addEventListener('input', refreshAll);
+
+    // =========================================================================
+    // MANUAL VBA EDITING & NEW BLANK MACRO
+    // =========================================================================
+    const vbaEditTextarea = document.getElementById('vbaEditTextarea');
+    const toggleEditVbaBtn = document.getElementById('toggleEditVbaBtn');
+
+    toggleEditVbaBtn.addEventListener('click', () => {
+      const isEditing = !vbaEditTextarea.classList.contains('hidden');
+      if (isEditing) {
+        state.vbaCode = vbaEditTextarea.value;
+        vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+        vbaEditTextarea.classList.add('hidden');
+        vbaOutputPre.classList.remove('hidden');
+        toggleEditVbaBtn.textContent = 'Edit Script';
+        showToast('Saved manual VBA edits');
+      } else {
+        vbaEditTextarea.value = state.vbaCode;
+        vbaOutputPre.classList.add('hidden');
+        vbaEditTextarea.classList.remove('hidden');
+        toggleEditVbaBtn.textContent = 'Done Editing';
+        vbaEditTextarea.focus();
+      }
+    });
+
+    vbaEditTextarea.addEventListener('input', () => {
+      state.vbaCode = vbaEditTextarea.value;
+    });
+
+    document.getElementById('newBlankMacroBtn').addEventListener('click', () => {
+      state.vbaCode = `Option Explicit
+
+Sub main()
+    Dim swApp As SldWorks.SldWorks
+    Dim swModel As SldWorks.ModelDoc2
+    Dim currentStep As String
+
+    On Error GoTo ErrHandler
+    currentStep = "Connecting to SolidWorks"
+    Set swApp = Application.SldWorks
+    Set swModel = swApp.ActiveDoc
+    If swModel Is Nothing Then Err.Raise vbObjectError + 100, , "Open a SolidWorks document first."
+
+    ' Write or insert your SolidWorks VBA commands here...
+
+    swModel.ViewZoomtofit2
+    Exit Sub
+
+ErrHandler:
+    MsgBox "Failed at: " & currentStep & vbCrLf & Err.Description, vbCritical, "SW MacroForge"
+End Sub`;
+      vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      vbaEditTextarea.value = state.vbaCode;
+      if (vbaEditTextarea.classList.contains('hidden')) toggleEditVbaBtn.click();
+      scriptMetaLabel.textContent = 'Manual Blank Macro · Edit Mode';
+    });
+
+    // =========================================================================
+    // FEEDBACK-DRIVEN MACRO UPGRADE (APPLY FIX & REGENERATE)
+    // =========================================================================
+    document.getElementById('applyFixBtn').addEventListener('click', async () => {
+      const errText = document.getElementById('errorInput').value.trim();
+      const errLower = errText.toLowerCase();
+      if (!errText) {
+        showToast('Paste SolidWorks feedback/error first');
+        return;
+      }
+
+      if (state.mode === 'ai' && state.apiKey) {
+        const btn = document.getElementById('applyFixBtn');
+        btn.disabled = true;
+        btn.textContent = 'Upgrading Macro via AI...';
+        try {
+          const prompt = `Fix and upgrade this SolidWorks VBA macro based on the SolidWorks error feedback.\n\nError Feedback:\n${errText}\n\nCurrent VBA Macro:\n${state.vbaCode}\n\nReturn ONLY the upgraded raw VBA code.`;
+          let aiText = '';
+          if (state.provider === 'gemini') {
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+            });
+            const json = await resp.json();
+            if (!resp.ok) throw new Error(json.error?.message || 'AI upgrade failed');
+            aiText = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          } else {
+            const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${state.apiKey}` },
+              body: JSON.stringify({ model: 'gpt-4o', messages: [{ role: 'user', content: prompt }] })
+            });
+            const json = await resp.json();
+            if (!resp.ok) throw new Error(json.error?.message || 'AI upgrade failed');
+            aiText = json.choices?.[0]?.message?.content || '';
+          }
+          const cleaned = aiText.replace(/^```(?:vb|vba)?\s*/i, '').replace(/```\s*$/i, '').trim();
+          if (cleaned) state.vbaCode = cleaned;
+        } catch (e) {
+          showToast('AI Upgrade Error: ' + e.message);
+          btn.disabled = false;
+          btn.textContent = 'Apply Fix & Upgrade Macro';
+          return;
+        }
+        btn.disabled = false;
+        btn.textContent = 'Apply Fix & Upgrade Macro';
+      } else {
+        // Offline deterministic upgrades
+        let upgraded = state.vbaCode;
+        if (errLower.includes('plane') || errLower.includes('top plane')) {
+          if (!upgraded.includes('Function GetRefPlaneName')) {
+            upgraded = upgraded.replace('"Top Plane"', 'GetRefPlaneName(swModel, 2)');
+            upgraded += `\n\nPrivate Function GetRefPlaneName(swM As SldWorks.ModelDoc2, idx As Long) As String\n    Dim f As SldWorks.Feature, cnt As Long\n    Set f = swM.FirstFeature\n    Do While Not f Is Nothing\n        If f.GetTypeName2 = "RefPlane" Then\n            cnt = cnt + 1\n            If cnt = idx Then GetRefPlaneName = f.Name: Exit Function\n        End If\n        Set f = f.GetNextFeature\n    Loop\n    GetRefPlaneName = "Top Plane"\nEnd Function`;
+          }
+        } else if (errLower.includes('template')) {
+          upgraded = upgraded.replace(/Set swModel = swApp\.NewDocument\([^)]+\)/, 'Set swModel = swApp.ActiveDoc\n    If swModel Is Nothing Then Set swModel = swApp.NewPart');
+        } else if (errLower.includes('face')) {
+          upgraded = upgraded.replace(/swModel\.Extension\.SelectByID2\("", "FACE"[^\n]+/g, 'swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)');
+        } else if (errLower.includes('91') || errLower.includes('object variable')) {
+          upgraded = upgraded.replace('Set swFeat = swFeatMgr.FeatureExtrusion2', 'swModel.ClearSelection2 True\n    Set swFeat = swFeatMgr.FeatureExtrusion2');
+        } else {
+          upgraded = "' [UPGRADED] Force rebuild added before final zoom\n" + upgraded.replace('swModel.ViewZoomtofit2', 'swModel.ForceRebuild3 False\n    swModel.ViewZoomtofit2');
+        }
+        state.vbaCode = upgraded;
+      }
+
+      vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      vbaEditTextarea.value = state.vbaCode;
+      scriptMetaLabel.textContent = `${state.parsed ? state.parsed.partNumber : 'Macro'} · Upgraded from Feedback`;
+      document.querySelector('[data-tab="script"]').click();
+      pushHistory('Upgraded');
+      showToast('Upgraded VBA macro ready to re-run!');
+    });
+
+    // =========================================================================
+    // IMAGE / FREE-STYLE -> JSON CONVERTER (BOTTOM SECTION)
+    // =========================================================================
+    let uploadedImgBase64 = '';
+    let uploadedImgMime = '';
+
+    document.getElementById('imgUploadInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      uploadedImgMime = file.type || 'image/png';
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target.result;
+        uploadedImgBase64 = dataUrl.split(',')[1];
+        document.getElementById('imgPreview').src = dataUrl;
+        document.getElementById('imgNameLabel').textContent = file.name;
+        document.getElementById('imgPreviewWrap').classList.remove('hidden');
+        document.getElementById('clearImgBtn').classList.remove('hidden');
+        showToast(`Loaded image ${file.name}`);
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('clearImgBtn').addEventListener('click', () => {
+      uploadedImgBase64 = '';
+      uploadedImgMime = '';
+      document.getElementById('imgUploadInput').value = '';
+      document.getElementById('imgPreviewWrap').classList.add('hidden');
+      document.getElementById('clearImgBtn').classList.add('hidden');
+    });
+
+    document.getElementById('convertToJsonBtn').addEventListener('click', async () => {
+      const textVal = document.getElementById('jsonConvInput').value.trim();
+      const outEl = document.getElementById('jsonConvOutput');
+
+      if (uploadedImgBase64) {
+        if (!state.apiKey || state.provider !== 'gemini') {
+          showToast('Image-to-JSON requires a Gemini API Key in API Key settings');
+          settingsModal.classList.remove('hidden');
+          settingsModal.classList.add('flex');
+          return;
+        }
+        const btn = document.getElementById('convertToJsonBtn');
+        btn.disabled = true;
+        btn.textContent = 'Analyzing Drawing Image...';
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                parts: [
+                  { text: `Extract all engineering part dimensions, holes, pockets, material, partNumber, and notes from this drawing/sketch into clean JSON (using keys like shape, title, partNumber, material, od, bore, width, height, thk, holes, pockets, notes). Extra context: ${textVal || 'None'}. Return ONLY valid JSON.` },
+                  { inlineData: { mimeType: uploadedImgMime, data: uploadedImgBase64 } }
+                ]
+              }]
+            })
+          });
+          const json = await resp.json();
+          if (!resp.ok) throw new Error(json.error?.message || 'Vision extraction failed');
+          const rawOut = (json.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+          outEl.textContent = rawOut;
+          showToast('Extracted JSON from image!');
+        } catch (err) {
+          showToast('Image Error: ' + err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Convert Image / Text to JSON Script';
+        }
+        return;
+      }
+
+      if (!textVal) {
+        showToast('Upload an image or enter free-style text first');
+        return;
+      }
+      const parsed = parseDesignData(textVal);
+      if (parsed.ok) {
+        outEl.textContent = JSON.stringify(parsed.data, null, 2);
+        showToast('Converted free-style text to JSON');
+      } else {
+        outEl.textContent = JSON.stringify({ error: parsed.error }, null, 2);
+      }
+    });
+
+    document.getElementById('copyJsonBtn').addEventListener('click', () => {
+      const txt = document.getElementById('jsonConvOutput').textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).catch(() => {});
+      }
+      showToast('JSON copied to clipboard');
+    });
+
+    document.getElementById('useJsonBtn').addEventListener('click', () => {
+      const txt = document.getElementById('jsonConvOutput').textContent;
+      if (!txt || txt.trim() === '{}') {
+        showToast('Convert an image or text to JSON first');
+        return;
+      }
+      designInput.value = txt;
+      refreshAll();
+      pushHistory(state.parsed ? state.parsed.partNumber : 'JSON Spec');
+      document.querySelector('[data-tab="script"]').click();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast('Loaded JSON & generated VBA Macro');
+    });
+
+    // =========================================================================
+    // SCRIPT VERSION HISTORY
+    // =========================================================================
+    const scriptHistory = [];
+    const historySelect = document.getElementById('historySelect');
+    function pushHistory(label) {
+      if (!state.vbaCode) return;
+      const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      scriptHistory.unshift({ label: `${label} (${t})`, code: state.vbaCode });
+      if (scriptHistory.length > 8) scriptHistory.pop();
+      historySelect.innerHTML = `<option value="">History (${scriptHistory.length})</option>` +
+        scriptHistory.map((h, i) => `<option value="${i}">${h.label}</option>`).join('');
+    }
+    historySelect.addEventListener('change', () => {
+      const idx = historySelect.value;
+      if (idx === '') return;
+      state.vbaCode = scriptHistory[Number(idx)].code;
+      vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      vbaEditTextarea.value = state.vbaCode;
+      showToast(`Restored ${scriptHistory[Number(idx)].label}`);
+    });
+
+    // =========================================================================
+    // PERSONAL SAVED LIBRARY
+    // =========================================================================
+    const savedLibSelect = document.getElementById('savedLibSelect');
+    function getLib() {
+      try { return JSON.parse(localStorage.getItem('sw_macroforge_lib') || '{}'); } catch (e) { return {}; }
+    }
+    function renderLibDropdown() {
+      const lib = getLib();
+      const keys = Object.keys(lib);
+      savedLibSelect.innerHTML = '<option value="">-- Load Saved (' + keys.length + ') --</option>' +
+        keys.map(k => `<option value="${k.replace(/"/g, '&quot;')}">${k}</option>`).join('');
+    }
+    document.getElementById('saveToLibBtn').addEventListener('click', () => {
+      const name = (state.parsed && state.parsed.partNumber) ? state.parsed.partNumber : 'Spec_' + Date.now();
+      const lib = getLib();
+      lib[name] = designInput.value;
+      try { localStorage.setItem('sw_macroforge_lib', JSON.stringify(lib)); } catch (e) {}
+      renderLibDropdown();
+      showToast(`Saved "${name}" to library`);
+    });
+    savedLibSelect.addEventListener('change', () => {
+      const k = savedLibSelect.value;
+      if (!k) return;
+      const lib = getLib();
+      if (lib[k]) {
+        designInput.value = lib[k];
+        refreshAll();
+        showToast(`Loaded "${k}"`);
+      }
+    });
+    document.getElementById('deleteLibBtn').addEventListener('click', () => {
+      const k = savedLibSelect.value;
+      if (!k) return;
+      const lib = getLib();
+      delete lib[k];
+      try { localStorage.setItem('sw_macroforge_lib', JSON.stringify(lib)); } catch (e) {}
+      renderLibDropdown();
+      showToast(`Deleted "${k}"`);
+    });
+
+    // =========================================================================
+    // POINT-AND-CLICK QUICK FEATURE BUILDER
+    // =========================================================================
+    document.getElementById('toggleFeatureBuilderBtn').addEventListener('click', () => {
+      document.getElementById('featureBuilderDrawer').classList.toggle('hidden');
+    });
+    document.getElementById('applyFeatureBuilderBtn').addEventListener('click', () => {
+      const type = document.getElementById('fbType').value;
+      const v1 = Number(document.getElementById('fbVal1').value) || 0;
+      const v2 = Number(document.getElementById('fbVal2').value) || 0;
+      const v3 = Number(document.getElementById('fbVal3').value) || 0;
+      const v4 = Number(document.getElementById('fbVal4').value) || 0;
+
+      let obj = {};
+      try { obj = JSON.parse(designInput.value); } catch (e) {
+        const p = parseDesignData(designInput.value);
+        obj = p.ok ? p.data : { shape: 'RECTANGULAR', width: 150, height: 200, thk: 25 };
+      }
+
+      if (type === 'counterbore') {
+        obj.holeQty = 4; obj.cbDia = v1; obj.holeDia = v2; obj.cbDepth = v3; obj.holeInset = v4;
+      } else if (type === 'boltcircle') {
+        if (!Array.isArray(obj.holes)) obj.holes = [];
+        obj.holes.push({ tag: String.fromCharCode(65 + obj.holes.length), qty: v1 || 8, pcd: v2 || 100, dia: v3 || 10, start: 0, step: 360 / (v1 || 8) });
+      } else if (type === 'fillet') {
+        obj.fillet = v1;
+      } else if (type === 'chamfer') {
+        obj.chamfer = v1;
+      } else if (type === 'shell') {
+        obj.shell = v1;
+      }
+
+      designInput.value = JSON.stringify(obj, null, 2);
+      refreshAll();
+      pushHistory('Added ' + type);
+      showToast(`Added ${type} to spec & updated VBA`);
+    });
+
+    document.getElementById('macroTypeSelect').addEventListener('change', () => {
+      refreshAll();
+      pushHistory(document.getElementById('macroTypeSelect').value);
+    });
+    renderLibDropdown();
+
+    // =========================================================================
+    // THEME SWITCHER
+    // =========================================================================
+    const themeSelect = document.getElementById('themeSelect');
+    function applyTheme(t) {
+      document.body.setAttribute('data-theme', t);
+      themeSelect.value = t;
+      try { localStorage.setItem('sw_macroforge_theme', t); } catch (e) {}
+    }
+    themeSelect.addEventListener('change', () => applyTheme(themeSelect.value));
+    try {
+      const savedTheme = localStorage.getItem('sw_macroforge_theme');
+      if (savedTheme) applyTheme(savedTheme);
+    } catch (e) {}
+
+    // Initialize
+    designInput.value = state.rawInput;
+    if (state.apiKey) document.getElementById('apiKeyStatusText').textContent = 'Key Set';
+    refreshAll();
+  </script>
+</body>
+</html>
