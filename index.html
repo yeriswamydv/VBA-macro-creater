@@ -1344,19 +1344,64 @@ Fillet 5mm and chamfer 0.5mm`
       toast.classList.remove('flex');
     });
 
-    async function callGeminiWithFallback(parts) {
+    async function callGeminiWithFallback(parts, onStatus) {
       const models = [state.geminiModel || 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
       let lastErr = 'Gemini API request failed';
+      const tryModel = async (m) => {
+        const cleanM = m.replace(/^models\//, '');
+        if (onStatus) onStatus(`Analyzing with ${cleanM} (30s timeout)...`);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 30000);
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanM)}:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({ contents: [{ parts }] })
+          });
+          const json = await resp.json();
+          if (resp.ok) {
+            const txt = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            if (!txt) throw new Error('Model returned an empty response.');
+            return { ok: true, text: txt, model: cleanM };
+          }
+          return { ok: false, error: json.error?.message || 'Gemini API request failed' };
+        } catch (err) {
+          if (err.name === 'AbortError') {
+            return { ok: false, error: `Request timed out after 30s on ${cleanM}. Try testing on your live GitHub Pages URL or check your network.` };
+          }
+          return { ok: false, error: err.message || 'Network request failed' };
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+
       for (const m of [...new Set(models)]) {
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts }] })
-        });
-        const json = await resp.json();
-        if (resp.ok) return json.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        lastErr = json.error?.message || lastErr;
+        const res = await tryModel(m);
+        if (res.ok) return res.text;
+        lastErr = res.error;
         if (!/not found|no longer available|not supported|deprecated/i.test(lastErr)) break;
+      }
+
+      // Dynamic fallback: query user's live available models from Gemini API
+      if (/not found|no longer available|not supported|deprecated/i.test(lastErr)) {
+        const listResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(state.apiKey)}`);
+        if (listResp.ok) {
+          const listJson = await listResp.json();
+          const avail = (listJson.models || []).filter(x =>
+            (x.supportedGenerationMethods || []).includes('generateContent') &&
+            /flash|pro/i.test(x.name) && !/image|tts|audio|embedding/i.test(x.name)
+          );
+          for (const candidate of avail.slice(0, 3)) {
+            const res = await tryModel(candidate.name);
+            if (res.ok) {
+              state.geminiModel = res.model;
+              try { localStorage.setItem('sw_macroforge_model', res.model); } catch (e) {}
+              return res.text;
+            }
+            lastErr = res.error;
+          }
+        }
       }
       throw new Error(lastErr);
     }
@@ -1998,11 +2043,12 @@ End Sub`;
           const visionText = await callGeminiWithFallback([
             { text: `Extract all engineering part dimensions, holes, pockets, material, partNumber, and notes from this drawing/sketch into clean JSON (using keys like shape, title, partNumber, material, od, bore, width, height, thk, holes, pockets, notes). Extra context: ${textVal || 'None'}. Return ONLY valid JSON.` },
             { inlineData: { mimeType: uploadedImgMime, data: uploadedImgBase64 } }
-          ]);
+          ], (msg) => { btn.textContent = msg; });
           const rawOut = (visionText || '{}').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
           outEl.textContent = rawOut;
           showToast('Extracted JSON from image!');
         } catch (err) {
+          outEl.textContent = JSON.stringify({ error: err.message }, null, 2);
           showToast('Image Error: ' + err.message);
         } finally {
           btn.disabled = false;
