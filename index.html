@@ -99,9 +99,10 @@
   </header>
 
   <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-medium text-white shadow-xl">
-    <span id="toastIcon" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-    <span id="toastMsg">Action completed</span>
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden items-center gap-2.5 max-w-md px-4 py-2.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-medium text-white shadow-xl">
+    <span id="toastIcon" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+    <span id="toastMsg" class="leading-snug">Action completed</span>
+    <button id="toastCloseBtn" type="button" class="ml-1 text-slate-400 hover:text-white text-sm leading-none shrink-0">&times;</button>
   </div>
 
   <!-- AI Settings Modal -->
@@ -118,9 +119,13 @@
         <div>
           <label for="aiProviderSelect" class="block text-xs font-medium text-slate-300 mb-1">Provider</label>
           <select id="aiProviderSelect" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500">
-            <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
-            <option value="openai">OpenAI (gpt-4o)</option>
+            <option value="gemini">Google Gemini (Free Tier)</option>
+            <option value="openai">OpenAI (Paid Credits)</option>
           </select>
+        </div>
+        <div>
+          <label for="geminiModelInput" class="block text-xs font-medium text-slate-300 mb-1">Gemini Model Name (with auto-fallback)</label>
+          <input id="geminiModelInput" type="text" value="gemini-3.8-flash" class="mono w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500" />
         </div>
         <div>
           <label for="aiApiKeyInput" class="block text-xs font-medium text-slate-300 mb-1">API Key (stored in browser memory)</label>
@@ -556,6 +561,7 @@ Fillet 5mm and chamfer 0.5mm`
       mode: 'offline',
       apiKey: '',
       provider: 'gemini',
+      geminiModel: 'gemini-3.8-flash',
       rawInput: PRESETS.flange,
       parsed: null,
       format: 'JSON',
@@ -564,6 +570,8 @@ Fillet 5mm and chamfer 0.5mm`
 
     try {
       const savedKey = localStorage.getItem('sw_macroforge_key');
+      const savedModel = localStorage.getItem('sw_macroforge_model');
+      if (savedModel) state.geminiModel = savedModel;
       if (savedKey) state.apiKey = savedKey;
     } catch (e) {}
 
@@ -1315,15 +1323,42 @@ Fillet 5mm and chamfer 0.5mm`
       renderParamsAndSchematic(spec);
     }
 
+    let toastTimer = null;
     function showToast(msg) {
       const toast = document.getElementById('toast');
+      const icon = document.getElementById('toastIcon');
+      const isErr = /error|failed|invalid|requires|not found/i.test(msg);
+      icon.className = isErr ? 'w-2 h-2 rounded-full bg-rose-400 shrink-0' : 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
       document.getElementById('toastMsg').textContent = msg;
       toast.classList.remove('hidden');
       toast.classList.add('flex');
-      setTimeout(() => {
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
         toast.classList.add('hidden');
         toast.classList.remove('flex');
-      }, 2200);
+      }, isErr ? 7500 : 2400);
+    }
+    document.getElementById('toastCloseBtn').addEventListener('click', () => {
+      const toast = document.getElementById('toast');
+      toast.classList.add('hidden');
+      toast.classList.remove('flex');
+    });
+
+    async function callGeminiWithFallback(parts) {
+      const models = [state.geminiModel || 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+      let lastErr = 'Gemini API request failed';
+      for (const m of [...new Set(models)]) {
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts }] })
+        });
+        const json = await resp.json();
+        if (resp.ok) return json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        lastErr = json.error?.message || lastErr;
+        if (!/not found|no longer available|not supported|deprecated/i.test(lastErr)) break;
+      }
+      throw new Error(lastErr);
     }
 
     // Copy to Clipboard (with execCommand fallback)
@@ -1439,6 +1474,7 @@ Fillet 5mm and chamfer 0.5mm`
 
     document.getElementById('openSettingsBtn').addEventListener('click', () => {
       document.getElementById('aiApiKeyInput').value = state.apiKey;
+      document.getElementById('geminiModelInput').value = state.geminiModel;
       settingsModal.classList.remove('hidden');
       settingsModal.classList.add('flex');
     });
@@ -1449,6 +1485,8 @@ Fillet 5mm and chamfer 0.5mm`
     document.getElementById('saveApiKeyBtn').addEventListener('click', () => {
       state.apiKey = document.getElementById('aiApiKeyInput').value.trim();
       state.provider = document.getElementById('aiProviderSelect').value;
+      state.geminiModel = document.getElementById('geminiModelInput').value.trim() || 'gemini-3.8-flash';
+      try { localStorage.setItem('sw_macroforge_model', state.geminiModel); } catch (e) {}
       try { localStorage.setItem('sw_macroforge_key', state.apiKey); } catch (e) {}
       document.getElementById('apiKeyStatusText').textContent = state.apiKey ? 'Key Set' : 'API Key';
       settingsModal.classList.add('hidden');
@@ -1710,14 +1748,7 @@ Fillet 5mm and chamfer 0.5mm`
       try {
         let aiText = '';
         if (state.provider === 'gemini') {
-          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts: [{ text: systemPrompt + '\n\n' + userPrompt }] }] })
-          });
-          const json = await resp.json();
-          if (!resp.ok) throw new Error(json.error?.message || 'Gemini API request failed');
-          aiText = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          aiText = await callGeminiWithFallback([{ text: systemPrompt + '\n\n' + userPrompt }]);
         } else {
           const resp = await fetch('https://api.openai.com/v1/chat/completions', {
             method: 'POST',
@@ -1838,14 +1869,7 @@ End Sub`;
           const prompt = `Fix and upgrade this SolidWorks VBA macro based on the SolidWorks error feedback.\n\nError Feedback:\n${errText}\n\nCurrent VBA Macro:\n${state.vbaCode}\n\nReturn ONLY the upgraded raw VBA code.`;
           let aiText = '';
           if (state.provider === 'gemini') {
-            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-            });
-            const json = await resp.json();
-            if (!resp.ok) throw new Error(json.error?.message || 'AI upgrade failed');
-            aiText = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            aiText = await callGeminiWithFallback([{ text: prompt }]);
           } else {
             const resp = await fetch('https://api.openai.com/v1/chat/completions', {
               method: 'POST',
@@ -1971,21 +1995,11 @@ End Sub`;
         btn.disabled = true;
         btn.textContent = 'Analyzing Drawing Image...';
         try {
-          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{
-                parts: [
-                  { text: `Extract all engineering part dimensions, holes, pockets, material, partNumber, and notes from this drawing/sketch into clean JSON (using keys like shape, title, partNumber, material, od, bore, width, height, thk, holes, pockets, notes). Extra context: ${textVal || 'None'}. Return ONLY valid JSON.` },
-                  { inlineData: { mimeType: uploadedImgMime, data: uploadedImgBase64 } }
-                ]
-              }]
-            })
-          });
-          const json = await resp.json();
-          if (!resp.ok) throw new Error(json.error?.message || 'Vision extraction failed');
-          const rawOut = (json.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+          const visionText = await callGeminiWithFallback([
+            { text: `Extract all engineering part dimensions, holes, pockets, material, partNumber, and notes from this drawing/sketch into clean JSON (using keys like shape, title, partNumber, material, od, bore, width, height, thk, holes, pockets, notes). Extra context: ${textVal || 'None'}. Return ONLY valid JSON.` },
+            { inlineData: { mimeType: uploadedImgMime, data: uploadedImgBase64 } }
+          ]);
+          const rawOut = (visionText || '{}').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
           outEl.textContent = rawOut;
           showToast('Extracted JSON from image!');
         } catch (err) {
