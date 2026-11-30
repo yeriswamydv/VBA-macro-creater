@@ -793,7 +793,7 @@ Fillet 5mm and chamfer 0.5mm`
       const bore = matchNum(/^(?:bore|id|inner\s*dia(?:meter)?)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/im);
       const thk = matchNum(/^(?:overall\s*)?(?:thickness|thk|thick)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/im)
         ?? matchNum(/\b(?:thickness|thk)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
-      const fillet = matchNum(/\b(?:fillet|radius|r)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+      const fillet = matchNum(/\b(?:fillet|corner\s*radius)\s*(?:is|of|4x|:|=|R)?\s*R?(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
       const chamfer = matchNum(/\b(?:chamfer|edge\s*break)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
       const shell = matchNum(/\b(?:shell|wall)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
       const pn = matchStr(/\b(?:part\s*number|partnumber|part\s*no|pn)\s*(?:is|:|=)?\s*([A-Za-z0-9_\-]+)/i);
@@ -823,9 +823,10 @@ Fillet 5mm and chamfer 0.5mm`
         const cbUpto = matchNum(/\b(\d+(?:\.\d+)?)\s*mm\s*(?:upto|up\s*to|deep|dp)\b/i);
         const remDia = matchNum(/\bremaining\s+\d+(?:\.\d+)?\s*mm\s*(?:of|dia)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
 
-        const holeQty = matchNum(/\b(\d+)\s*(?:x\s*)?(?:[A-Za-z]+\s+){0,3}?holes?\b/i);
-        const holeDia = matchNum(/\bholes?[^\n]*?(?:dia(?:meter)?|ø|d)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i)
-          || matchNum(/\b(?:dia(?:meter)?|ø)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i);
+        const holeQty = matchNum(/^hole\s*counts?\s*[:=]\s*(\d+)/im)
+          ?? matchNum(/\b(\d+)\s*(?:x\s*)?(?:[A-Za-z]+\s+){0,3}?holes?\b/i);
+        const holeDia = matchNum(/\bholes?[^\n]*?(?:dia(?:meter)?|ø|d)[^:\n]{0,12}[:=]?\s*(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i)
+          || matchNum(/\b(?:dia(?:meter)?|ø)[^:\n]{0,12}[:=]?\s*(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i);
         const holePcd = matchNum(/\bpcd\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
 
         const splitMatches = [...trimmed.matchAll(/(\d+(?:\.\d+)?)\s*mm\b[^.\n]{0,50}?\bfor\s*(\d+)\s*holes?\b/gi)];
@@ -856,7 +857,9 @@ Fillet 5mm and chamfer 0.5mm`
         }
       }
 
-      if (/\bcircular|flange|ring|disc\b/i.test(trimmed)) free.shape = 'CIRCULAR';
+      const explicitShape = matchStr(/^shape\s*[:=]\s*(CIRCULAR|RECTANGULAR)/im);
+      if (explicitShape) free.shape = explicitShape.toUpperCase();
+      else if (/\bcircular|flange|ring|disc\b/i.test(trimmed)) free.shape = 'CIRCULAR';
       else if (w !== undefined || l !== undefined || /\brect|plate|bracket|block\b/i.test(trimmed)) free.shape = 'RECTANGULAR';
 
       if (/\bstep\s*export|export\s*step\b/i.test(trimmed)) free.exportStep = true;
@@ -866,7 +869,7 @@ Fillet 5mm and chamfer 0.5mm`
       const noteLines = [];
       lines.forEach(ln => {
         const t = ln.trim();
-        if (/^(?:top|middle|bottom|upper|lower|central|side|slots?|v-?grooves?|chamfers?|bevels?|fillets?|features?|notes?|dimensions?)/i.test(t) && !/^(?:part\s*name|shape|material|overall|thickness|hole\s*counts?|diameters?|pcds?)/i.test(t)) {
+        if (/^(?:top|front|flatten|bend|middle|bottom|upper|lower|central|side|slots?|v-?grooves?|chamfers?|bevels?|fillets?|features?|notes?|dimensions?)/i.test(t) && !/^(?:part\s*name|shape|material|overall|thickness|hole\s*counts?|diameters?|pcds?)/i.test(t)) {
           if (!/^dimensions?:$/i.test(t) && !/^notes?:$/i.test(t)) noteLines.push(t.replace(/^-\s*/, ''));
         }
       });
