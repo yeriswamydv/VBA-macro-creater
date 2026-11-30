@@ -200,10 +200,9 @@
         <!-- Sample Presets -->
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="text-[11px] text-slate-400 mr-1">Examples:</span>
-          <button type="button" data-preset="flange" class="preset-btn px-2 py-1 text-[11px] font-medium rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/30 hover:bg-blue-500/30 transition">HL-MGSE-P01 (JSON)</button>
-          <button type="button" data-preset="plate" class="preset-btn px-2 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition">Mounting Plate (CSV)</button>
-          <button type="button" data-preset="bushing" class="preset-btn px-2 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition">Stepped Sleeve (Text)</button>
-          <button type="button" data-preset="freestyle" class="preset-btn px-2 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition">Free-Style (Notes)</button>
+          <button type="button" data-preset="flange" class="preset-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/30 hover:bg-blue-500/30 transition">JSON</button>
+          <button type="button" data-preset="plate" class="preset-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition">CSV</button>
+          <button type="button" data-preset="freestyle" class="preset-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition">Text Style (Notes)</button>
         </div>
 
         <!-- Macro Type + Personal Saved Library -->
@@ -432,7 +431,8 @@
                 </div>
                 <span id="schematicDimLabel" class="text-[11px] text-cyan-400 font-mono">OD 720 &times; ID 480 mm</span>
               </div>
-              <svg id="schematicSvg" viewBox="-400 -400 800 800" class="w-full max-w-[280px] h-auto"></svg>
+              <svg id="schematicSvg" viewBox="-400 -400 800 800" class="w-full max-w-[280px] h-auto cursor-grab active:cursor-grabbing select-none"></svg>
+              <span id="dragRotateHint" class="text-[10px] text-slate-500 mt-1">Click &amp; drag to rotate 3D model</span>
             </div>
 
             <!-- Metadata & Summary -->
@@ -761,8 +761,8 @@ Fillet 5mm and chamfer 0.5mm`
       const cbUpto = matchNum(/\b(\d+(?:\.\d+)?)\s*mm\s*(?:upto|up\s*to|deep|dp)\b/i);
       const remDia = matchNum(/\bremaining\s+\d+(?:\.\d+)?\s*mm\s*(?:of|dia)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
 
-      const holeQty = matchNum(/\b(\d+)\s*(?:x\s*)?(?:holes?|corners?)\b/i);
-      const holeDia = matchNum(/\bholes?[^\n]*?(?:dia(?:meter)?|ø|d)\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+      const holeQty = matchNum(/\b(\d+)\s*(?:x\s*)?(?:[A-Za-z]+\s+){0,3}?(?:holes?|corners?)\b/i);
+      const holeDia = matchNum(/\bholes?[^\n]*?(?:dia(?:meter)?|ø|d)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i);
       const holePcd = matchNum(/\bpcd\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
 
       if (hasCB && (has4Corners || holeQty === 4)) {
@@ -1049,7 +1049,7 @@ Fillet 5mm and chamfer 0.5mm`
 
       lines.push(`    swSketchMgr.InsertSketch True`);
       lines.push(`    currentStep = "Extruding Base (${spec.thk} mm)"`);
-      lines.push(`    Set swFeat = swFeatMgr.FeatureExtrusion2(True, False, False, 0, 0, ${spec.thk.toFixed(2)}${scale}, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, 0, 0, False)`);
+      lines.push(`    Set swFeat = swFeatMgr.FeatureExtrusion2(True, False, True, 0, 0, ${spec.thk.toFixed(2)}${scale}, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, 0, 0, False)`);
       lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + 104, , "Base extrusion failed."`);
       lines.push(`    swFeat.Name = "Base_Body"`);
       lines.push(``);
@@ -1265,11 +1265,16 @@ Fillet 5mm and chamfer 0.5mm`
     // 2D SCHEMATIC & PARAMETER CARDS RENDERER
     // =========================================================================
     let previewMode = 'iso';
+    let isoYaw = 45;    // degrees around Z
+    let isoPitch = 35;  // degrees tilt
 
     function isoPt(x, y, z) {
-      const cos30 = 0.8660254;
-      const sin30 = 0.5;
-      return [(x - y) * cos30, (x + y) * sin30 - z];
+      const yRad = (isoYaw * Math.PI) / 180;
+      const pRad = (isoPitch * Math.PI) / 180;
+      const x1 = x * Math.cos(yRad) - y * Math.sin(yRad);
+      const y1 = x * Math.sin(yRad) + y * Math.cos(yRad);
+      const y2 = y1 * Math.sin(pRad) - z * Math.cos(pRad);
+      return [x1, y2];
     }
 
     function renderIsoSvg(spec) {
@@ -1492,6 +1497,8 @@ Fillet 5mm and chamfer 0.5mm`
 
       if (spec.cbDia > 0 && spec.holeQty === 4) {
         featItems.push(`4× Corner Counterbore — Ø${spec.cbDia} mm × ${spec.cbDepth} mm DP / Ø${spec.holeDia} mm THRU (Inset ${spec.holeInset} mm)`);
+      } else if (spec.holeQty > 0) {
+        featItems.push(`${spec.holeQty}× Corner Thru Holes — Ø${spec.holeDia} mm THRU (Edge Inset ${spec.holeInset} mm)`);
       }
       featItems.push(`Base ${spec.shape} Extrusion — ${spec.shape === 'CIRCULAR' ? `OD ${spec.od} mm, Bore ${spec.bore} mm` : `${spec.width} × ${spec.height} mm`}, Thickness ${spec.thk} mm`);
       if (spec.pockets && spec.pockets.n) {
@@ -1965,7 +1972,7 @@ Extra user error notes: ${err || 'None'}`;
       { cat: 'Sketch', name: 'Insert3DSketch', desc: 'Start or close a 3D sketch for weldments, sweeps, or routing.', code: `swSketchMgr.Insert3DSketch True\nswSketchMgr.CreateLine 0, 0, 0, 0.1, 0.1, 0.1\nswSketchMgr.Insert3DSketch True` },
 
       // Features & Cuts (10)
-      { cat: 'Feature', name: 'FeatureExtrusion2 (Boss Extrude)', desc: 'Extrude active closed sketch into a solid boss.', code: `Set swFeat = swFeatMgr.FeatureExtrusion2(True, False, False, 0, 0, 0.025, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, 0, 0, False)` },
+      { cat: 'Feature', name: 'FeatureExtrusion2 (Boss Extrude)', desc: 'Extrude active closed sketch into a solid boss.', code: `Set swFeat = swFeatMgr.FeatureExtrusion2(True, False, True, 0, 0, 0.025, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, 0, 0, False)` },
       { cat: 'Feature', name: 'FeatureCut4 (Cut Extrude)', desc: 'Cut active sketch through all or blind depth.', code: `Set swFeat = swFeatMgr.FeatureCut4(True, False, False, swEndCondBlind, 0, 0.015, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)` },
       { cat: 'Feature', name: 'FeatureRevolve2 (Revolved Boss)', desc: 'Revolve active sketch profile 360 deg around centerline.', code: `Set swFeat = swFeatMgr.FeatureRevolve2(True, True, False, False, False, False, 0, 0, 2 * 3.14159265358979, 0, False, False, 0.01, 0.01, 0, 0, 0, True, True, True)` },
       { cat: 'Feature', name: 'InsertProtrusionBlend (Loft)', desc: 'Create a Loft Boss between pre-selected profiles (Mark = 1).', code: `Set swFeat = swFeatMgr.InsertProtrusionBlend(False, True, False, 1, 0, 0, 1, 1, True, True, False, 0, 0, 0, True, True, True)` },
@@ -2742,6 +2749,33 @@ Return ONLY valid JSON with no markdown fences.`;
       document.getElementById('previewIsoBtn').className = 'px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white';
       if (state.parsed) renderParamsAndSchematic(state.parsed);
     });
+
+    let isDragging3D = false, lastDragX = 0, lastDragY = 0;
+    const svgEl = document.getElementById('schematicSvg');
+    svgEl.addEventListener('mousedown', (e) => {
+      if (previewMode !== 'iso') return;
+      isDragging3D = true; lastDragX = e.clientX; lastDragY = e.clientY;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging3D || previewMode !== 'iso') return;
+      isoYaw += (e.clientX - lastDragX) * 0.6;
+      isoPitch = Math.max(10, Math.min(85, isoPitch + (e.clientY - lastDragY) * 0.4));
+      lastDragX = e.clientX; lastDragY = e.clientY;
+      if (state.parsed) renderParamsAndSchematic(state.parsed);
+    });
+    window.addEventListener('mouseup', () => { isDragging3D = false; });
+    svgEl.addEventListener('touchstart', (e) => {
+      if (previewMode !== 'iso' || !e.touches[0]) return;
+      isDragging3D = true; lastDragX = e.touches[0].clientX; lastDragY = e.touches[0].clientY;
+    }, { passive: true });
+    svgEl.addEventListener('touchmove', (e) => {
+      if (!isDragging3D || previewMode !== 'iso' || !e.touches[0]) return;
+      isoYaw += (e.touches[0].clientX - lastDragX) * 0.6;
+      isoPitch = Math.max(10, Math.min(85, isoPitch + (e.touches[0].clientY - lastDragY) * 0.4));
+      lastDragX = e.touches[0].clientX; lastDragY = e.touches[0].clientY;
+      if (state.parsed) renderParamsAndSchematic(state.parsed);
+    }, { passive: true });
+    window.addEventListener('touchend', () => { isDragging3D = false; });
 
     // How to Run in SolidWorks Modal
     const howToRunModal = document.getElementById('howToRunModal');
