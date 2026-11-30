@@ -787,13 +787,13 @@ Fillet 5mm and chamfer 0.5mm`
       const mat = matchStr(/^(?:material|mat)\s*(?:is|:|=)?\s*(.+)$/im) || matchStr(/\b(?:material|mat)\s+(?:is|:|=)?\s*([A-Za-z0-9\s\-\/]+?)(?=,|\n|$)/i);
 
       if (w !== undefined) free.width = w;
-      else if (/^(?:overall\s*)?width\s*[:=]\s*missing/im.test(trimmed)) free.width = null;
+      else if (/^(?:overall\s*)?width\s*[:=]\s*missing|\bmissing\s*(?:overall\s*)?width\b/im.test(trimmed)) free.width = null;
       if (l !== undefined) free.height = l;
       else if (/^(?:overall\s*)?height\s*[:=]\s*missing/im.test(trimmed)) free.height = null;
       if (od !== undefined && w === undefined && l === undefined) free.od = od;
       if (bore !== undefined) free.bore = bore;
       if (thk !== undefined) free.thk = thk;
-      else if (/^(?:overall\s*)?thickness\s*[:=]\s*missing/im.test(trimmed)) free.thk = null;
+      else if (/^(?:overall\s*)?thickness\s*[:=]\s*missing|\bmissing\s*(?:overall\s*)?thickness\b/im.test(trimmed)) free.thk = null;
       if (fillet !== undefined) free.fillet = fillet;
       if (chamfer !== undefined) free.chamfer = chamfer;
       if (shell !== undefined) free.shell = shell;
@@ -853,7 +853,7 @@ Fillet 5mm and chamfer 0.5mm`
       const noteLines = [];
       lines.forEach(ln => {
         const t = ln.trim();
-        if (/^(?:top|middle|bottom|central|side|slots?|v-?grooves?|notes?|dimensions?)/i.test(t) && !/^(?:part\s*name|shape|material|overall|thickness|hole\s*counts?|diameters?|pcds?)/i.test(t)) {
+        if (/^(?:top|middle|bottom|upper|lower|central|side|slots?|v-?grooves?|chamfers?|bevels?|fillets?|notes?|dimensions?)/i.test(t) && !/^(?:part\s*name|shape|material|overall|thickness|hole\s*counts?|diameters?|pcds?)/i.test(t)) {
           if (!/^dimensions?:$/i.test(t) && !/^notes?:$/i.test(t)) noteLines.push(t.replace(/^-\s*/, ''));
         }
       });
@@ -2978,8 +2978,16 @@ End Sub`;
       btn.textContent = 'Reading Image...';
       try {
         const visionPrompt = `You are a senior mechanical engineer reading an engineering drawing.
-Extract ALL legible dimensions, part name, shape (CIRCULAR or RECTANGULAR), material, tolerances, hole counts/diameters/PCDs, slots, V-grooves, and notes into clean, readable key: value free-style text (no JSON, no markdown code blocks).
-If overall width, height, or thickness is not explicitly written, sum sub-dimensions if possible or note "Missing: ...".`;
+Output clean Key: Value lines (no JSON, no markdown code blocks) using these exact top labels:
+Part Name: <name>
+Shape: <CIRCULAR or RECTANGULAR>
+Material: <material or Not specified>
+Overall Width: <number or Missing>
+Overall Height: <number or Missing — if summing sub-dimensions like 5+1+4, double-check arithmetic carefully>
+Overall Thickness: <number or Missing>
+Hole counts: <count or None>
+
+Then list every legible feature dimension (V-grooves, slots, notches, chamfers, bevels, bores, tolerances) one per line.`;
         const vParts = [{ text: visionPrompt }, ...uploadedImages.map(im => ({ inlineData: { mimeType: im.mime, data: im.base64 } }))];
         const freeText = await callGeminiWithFallback(vParts, (msg) => { btn.textContent = msg; }, true);
         textBox.value = freeText.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/i, '').trim();
