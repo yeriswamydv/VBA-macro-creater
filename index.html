@@ -853,7 +853,7 @@ Fillet 5mm and chamfer 0.5mm`
       const noteLines = [];
       lines.forEach(ln => {
         const t = ln.trim();
-        if (/^(?:top|middle|bottom|upper|lower|central|side|slots?|v-?grooves?|chamfers?|bevels?|fillets?|notes?|dimensions?)/i.test(t) && !/^(?:part\s*name|shape|material|overall|thickness|hole\s*counts?|diameters?|pcds?)/i.test(t)) {
+        if (/^(?:top|middle|bottom|upper|lower|central|side|slots?|v-?grooves?|chamfers?|bevels?|fillets?|features?|notes?|dimensions?)/i.test(t) && !/^(?:part\s*name|shape|material|overall|thickness|hole\s*counts?|diameters?|pcds?)/i.test(t)) {
           if (!/^dimensions?:$/i.test(t) && !/^notes?:$/i.test(t)) noteLines.push(t.replace(/^-\s*/, ''));
         }
       });
