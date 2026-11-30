@@ -53,6 +53,7 @@
     body[data-theme="light"] #jsonConvOutput { background-color: #0f172a !important; color: #6ee7b7 !important; }
     /* Line-number gutter & print styles */
     .vba-line { display: flex; }
+    .vba-line-changed { background-color: rgba(16, 185, 129, 0.16); border-left: 2px solid #34d399; }
     .vba-ln {
       user-select: none;
       width: 3.2em;
@@ -341,9 +342,14 @@
 
       <textarea id="jsonConvInput" rows="3" placeholder="Or describe your part in free-style text (e.g., Width 150, length 200, thickness 25, counterbore on 4 corners edge TYP 25mm 20*10)..." class="mono w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"></textarea>
 
-      <button id="convertToJsonBtn" type="button" class="w-full py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">
-        Convert Image / Text to JSON Script
-      </button>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button id="readImgToTextBtn" type="button" class="py-2 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition">
+          1. Read Image &rarr; Free-Style Text
+        </button>
+        <button id="convertToJsonBtn" type="button" class="py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">
+          2. Convert Text &rarr; JSON Script
+        </button>
+      </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
         <div class="flex items-center gap-2">
@@ -536,6 +542,13 @@
         <button id="applyFixBtn" type="button" class="w-full py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
           Apply Fix &amp; Update JSON + VBA Macro
         </button>
+      </div>
+      <div id="troubleshootDiffBox" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-emerald-300">Before vs. After Script Changes</span>
+          <button id="clearDiffBtn" type="button" class="text-[11px] text-slate-400 hover:text-white">Clear</button>
+        </div>
+        <div id="troubleshootDiffContent" class="mono text-[11px] max-h-[160px] overflow-auto space-y-1"></div>
       </div>
           </div>
     </section>
@@ -1337,6 +1350,7 @@ Fillet 5mm and chamfer 0.5mm`
     // =========================================================================
     // VBA SYNTAX HIGHLIGHTER
     // =========================================================================
+    let highlightedVbaLines = new Set();
     function highlightVBA(code) {
       const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       return code.split('\n').map(line => {
@@ -1350,7 +1364,7 @@ Fillet 5mm and chamfer 0.5mm`
         codePart = codePart.replace(/\b(Double|Long|String|Boolean|Variant)\b/g, '<span class="vba-type">$1</span>');
         codePart = codePart.replace(/\b(SldWorks\.SldWorks|SldWorks\.ModelDoc2|SldWorks\.PartDoc|SldWorks\.AssemblyDoc|SldWorks\.DrawingDoc|SldWorks\.SketchManager|SldWorks\.FeatureManager|SldWorks\.CustomPropertyManager|SldWorks\.Feature|SldWorks\.SelectionMgr|FeatureExtrusion2|FeatureCut4|FeatureRevolve2|FeatureFillet3|FeatureChamfer|FeatureCircularPattern4|FeatureLinearPattern4|HoleWizard5|SelectByID2|CreateCircleByRadius|CreateCenterRectangle|CreateLine|CreateArc|CreatePolygon|CreateSlot|InsertSketch|ViewZoomtofit2|ForceRebuild3|EditRebuild3|AddComponent5|AddMate5|CreateDrawViewFromModelView3|InsertBomTable4|SetMaterialPropertyName2|SaveAs|Add3|InsertProtrusionBlend|InsertProtrusionSwept4|InsertFeatureShell|InsertRib2|InsertDraft|FeatureMirror|InsertRefPlane|InsertAxis2|GetEquationMgr|AddConfiguration3|GetMassProperties2|InsertSheetMetalBaseFlange2|InsertSheetMetalEdgeFlange|ExportFlatPatternView|InsertStructuralWeldment4|SetSuppression2|ReplaceComponents2|ToolsCheckInterference2|AddDimension2|InsertBalloon2|CreateSectionViewAt5|CreateDetailViewAt4|SetupSheet5|GetSelectedObject6|FirstFeature|GetNextFeature|GetBodies2|SldWorks\.EquationMgr|SketchFillet2|InsertHelix|InsertOffsetSurface|InsertSewRefSurface|InsertTrimSurface|InsertPartingLine|CreateExplodedView|GetPackAndGo|SavePackAndGo|InsertGtol|InsertWeldSymbol3|InsertSurfaceFinishSymbol3|InsertRevisionTable2|GetExportFileData)\b/g, '<span class="vba-api">$1</span>');
         return codePart + cmtPart;
-      }).map((htmlLine, idx) => `<div class="vba-line"><span class="vba-ln">${idx + 1}</span><span class="vba-lc">${htmlLine || ' '}</span></div>`).join('');
+      }).map((htmlLine, idx) => `<div class="vba-line ${highlightedVbaLines.has(idx + 1) ? 'vba-line-changed' : ''}"><span class="vba-ln">${idx + 1}</span><span class="vba-lc">${htmlLine || ' '}</span></div>`).join('');
     }
 
     // =========================================================================
@@ -1897,6 +1911,7 @@ Fillet 5mm and chamfer 0.5mm`
         warnBar.classList.add('hidden');
       }
       state.parsed = spec;
+      highlightedVbaLines = new Set();
       state.vbaCode = generateVBA(spec);
       scriptMetaLabel.textContent = `${spec.partNumber} · ${spec.shape} · ${document.getElementById('optTroubleshoot').checked ? 'Troubleshooter Enabled' : 'Standard'}`;
       vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
@@ -1925,8 +1940,10 @@ Fillet 5mm and chamfer 0.5mm`
       toast.classList.remove('flex');
     });
 
-    async function callGeminiWithFallback(parts, onStatus) {
-      const models = [state.geminiModel || 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+    async function callGeminiWithFallback(parts, onStatus, fastFirst = false) {
+      const models = fastFirst
+        ? ['gemini-3.5-flash-lite', state.geminiModel || 'gemini-3.8-flash']
+        : [state.geminiModel || 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
       let lastErr = 'Gemini API request failed';
       const tryModel = async (m) => {
         const cleanM = m.replace(/^models\//, '');
@@ -1961,11 +1978,11 @@ Fillet 5mm and chamfer 0.5mm`
         const res = await tryModel(m);
         if (res.ok) return res.text;
         lastErr = res.error;
-        if (!/not found|no longer available|not supported|deprecated|high demand|overloaded|try again|unavailable|503/i.test(lastErr)) break;
+        if (!/not found|no longer available|not supported|deprecated|high demand|overloaded|try again|unavailable|503|timed out/i.test(lastErr)) break;
       }
 
       // Dynamic fallback: query user's live available models from Gemini API
-      if (/not found|no longer available|not supported|deprecated|high demand|overloaded|try again|unavailable|503/i.test(lastErr)) {
+      if (/not found|no longer available|not supported|deprecated|high demand|overloaded|try again|unavailable|503|timed out/i.test(lastErr)) {
         const listResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(state.apiKey)}`);
         if (listResp.ok) {
           const listJson = await listResp.json();
@@ -2664,12 +2681,52 @@ End Sub`;
     // =========================================================================
     // FEEDBACK-DRIVEN MACRO UPGRADE (APPLY FIX & REGENERATE)
     // =========================================================================
+    function computeAndShowVbaDiff(beforeCode, afterCode) {
+      const oldLines = beforeCode.split('\n');
+      const newLines = afterCode.split('\n');
+      const oldSet = new Set(oldLines.map(l => l.trim()));
+      const newSet = new Set(newLines.map(l => l.trim()));
+      highlightedVbaLines = new Set();
+      const diffHtml = [];
+
+      oldLines.forEach((l, i) => {
+        if (l.trim() && !newSet.has(l.trim())) {
+          diffHtml.push(`<div class="px-2 py-0.5 rounded bg-rose-500/15 text-rose-300">- L${i + 1}: ${l.replace(/</g, '&lt;')}</div>`);
+        }
+      });
+      newLines.forEach((l, i) => {
+        if (l.trim() && !oldSet.has(l.trim())) {
+          highlightedVbaLines.add(i + 1);
+          diffHtml.push(`<div class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">+ L${i + 1}: ${l.replace(/</g, '&lt;')}</div>`);
+        }
+      });
+
+      const diffBox = document.getElementById('troubleshootDiffBox');
+      const diffContent = document.getElementById('troubleshootDiffContent');
+      if (diffHtml.length > 0) {
+        diffContent.innerHTML = diffHtml.join('');
+        diffBox.classList.remove('hidden');
+      } else {
+        diffContent.innerHTML = '<div class="text-slate-400">No line differences detected.</div>';
+        diffBox.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('clearDiffBtn').addEventListener('click', () => {
+      document.getElementById('troubleshootDiffBox').classList.add('hidden');
+      highlightedVbaLines = new Set();
+      vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+    });
+
     document.getElementById('applyFixBtn').addEventListener('click', async () => {
+      const beforeVbaSnapshot = state.vbaCode;
       const errText = document.getElementById('errorInput').value.trim();
       const errLower = errText.toLowerCase();
       if (pendingJsonPatch) {
         designInput.value = JSON.stringify(pendingJsonPatch, null, 2);
         refreshAll();
+        computeAndShowVbaDiff(beforeVbaSnapshot, state.vbaCode);
+        vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
         pushHistory('Fixed from Error');
         document.getElementById('vbaScriptSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
         showToast('Updated JSON & regenerated VBA Macro!');
@@ -2739,6 +2796,7 @@ End Sub`;
         state.vbaCode = upgraded;
       }
 
+      computeAndShowVbaDiff(beforeVbaSnapshot, state.vbaCode);
       vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
       vbaEditTextarea.value = state.vbaCode;
       scriptMetaLabel.textContent = `${state.parsed ? state.parsed.partNumber : 'Macro'} · Upgraded from Feedback`;
@@ -2881,70 +2939,49 @@ End Sub`;
       renderExtractedOutput();
     });
 
-    document.getElementById('convertToJsonBtn').addEventListener('click', async () => {
-      const textVal = document.getElementById('jsonConvInput').value.trim();
-      const outEl = document.getElementById('jsonConvOutput');
-
-      if (uploadedImages.length > 0) {
-        if (!state.apiKey || state.provider !== 'gemini') {
-          showToast('Image-to-JSON requires a Gemini API Key in API Key settings');
-          settingsModal.classList.remove('hidden');
-          settingsModal.classList.add('flex');
-          return;
-        }
-        const btn = document.getElementById('convertToJsonBtn');
-        btn.disabled = true;
-        btn.textContent = 'Analyzing Drawing Image...';
-        try {
-          const visionPrompt = `You are a senior mechanical design engineer reading an engineering CAD drawing.
-Extract EVERY legible dimension and specification across all views (orthographic, section views, isometric, and title block) into a single valid JSON object with these keys:
-- "title": descriptive part name
-- "shape": "CIRCULAR" or "RECTANGULAR"
-- "partNumber": string or "" if blank
-- "material": string or "" if blank
-- "od": outer diameter in mm (number, if circular)
-- "bore": primary bore diameter in mm (number, if applicable)
-- "thk": overall length or thickness in mm (number)
-- "width": base/overall width in mm (number, if applicable)
-- "height": overall height in mm (number; sum sub-dimensions like 5+1+4=10 if overall height is not explicitly labeled)
-- "weightKg": weight in kg if shown
-- "holes": array of legible hole groups [{ "tag": "A", "qty": n, "dia": mm, "pcd": mm, "depth": mm_or_null }]
-- "pockets": object if pockets exist
-- "notes": array of detailed strings covering stepped bores, chamfers, fillets, surface finish (Ra), GD&T (runout/flatness/datums), general tolerances (e.g. DIN ISO 2768-mK), scale, and sheet format
-- "unreadableOrMissing": array of strings listing any blurry, tiny, or blank fields (do NOT guess unreadable hole sizes or blank material)
-
-Extra user context: ${textVal || 'None'}
-Return ONLY valid JSON with no markdown fences.`;
-
-          const vParts = [{ text: visionPrompt }, ...uploadedImages.map(im => ({ inlineData: { mimeType: im.mime, data: im.base64 } }))];
-          const visionText = await callGeminiWithFallback(vParts, (msg) => { btn.textContent = msg; });
-          const rawOut = (visionText || '{}').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
-          try {
-            lastExtractedObj = JSON.parse(rawOut);
-          } catch (e) {
-            lastExtractedObj = { raw: rawOut };
-          }
-          renderExtractedOutput();
-          showToast('Extracted detailed engineering spec from image!');
-        } catch (err) {
-          outEl.textContent = JSON.stringify({ error: err.message }, null, 2);
-          showToast('Image Error: ' + err.message);
-        } finally {
-          btn.disabled = false;
-          btn.textContent = 'Convert Image / Text to JSON Script';
-        }
+    document.getElementById('readImgToTextBtn').addEventListener('click', async () => {
+      if (uploadedImages.length === 0) {
+        showToast('Upload or paste at least 1 drawing image first');
         return;
       }
+      if (!state.apiKey || state.provider !== 'gemini') {
+        showToast('Reading an image requires a Gemini API Key in API Key settings');
+        settingsModal.classList.remove('hidden');
+        settingsModal.classList.add('flex');
+        return;
+      }
+      const btn = document.getElementById('readImgToTextBtn');
+      const textBox = document.getElementById('jsonConvInput');
+      btn.disabled = true;
+      btn.textContent = 'Reading Image...';
+      try {
+        const visionPrompt = `You are a senior mechanical engineer reading an engineering drawing.
+Extract ALL legible dimensions, part name, shape (CIRCULAR or RECTANGULAR), material, tolerances, hole counts/diameters/PCDs, slots, V-grooves, and notes into clean, readable key: value free-style text (no JSON, no markdown code blocks).
+If overall width, height, or thickness is not explicitly written, sum sub-dimensions if possible or note "Missing: ...".`;
+        const vParts = [{ text: visionPrompt }, ...uploadedImages.map(im => ({ inlineData: { mimeType: im.mime, data: im.base64 } }))];
+        const freeText = await callGeminiWithFallback(vParts, (msg) => { btn.textContent = msg; }, true);
+        textBox.value = freeText.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/i, '').trim();
+        showToast('Extracted drawing into Free-Style Text! Review & click Convert Text -> JSON.');
+      } catch (err) {
+        textBox.value = `Error reading image: ${err.message}`;
+        showToast('Image Error: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '1. Read Image &rarr; Free-Style Text';
+      }
+    });
 
+    document.getElementById('convertToJsonBtn').addEventListener('click', () => {
+      const textVal = document.getElementById('jsonConvInput').value.trim();
       if (!textVal) {
-        showToast('Upload an image or enter free-style text first');
+        showToast('Enter free-style text or read an image first');
         return;
       }
       const parsed = parseDesignData(textVal);
       if (parsed.ok) {
         lastExtractedObj = parsed.data;
         renderExtractedOutput();
-        showToast('Converted free-style text to spec');
+        showToast('Converted Free-Style Text to JSON!');
       } else {
         lastExtractedObj = { error: parsed.error };
         renderExtractedOutput();
