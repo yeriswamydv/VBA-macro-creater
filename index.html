@@ -836,7 +836,10 @@ Fillet 5mm and chamfer 0.5mm`
     function normalizeSpec(d) {
       const num = (keys, def) => {
         for (const k of keys) {
-          if (d[k] !== undefined && !isNaN(Number(d[k]))) return Number(d[k]);
+          if (d[k] !== undefined && d[k] !== null && String(d[k]).trim() !== '' && !isNaN(Number(d[k]))) {
+            const val = Number(d[k]);
+            if (val > 0) return val;
+          }
         }
         return def;
       };
@@ -881,6 +884,12 @@ Fillet 5mm and chamfer 0.5mm`
         sheetMetal: d.sheetMetal || null,
         components: Array.isArray(d.components) ? d.components : [],
         massCheck: Boolean(d.massCheck || d.checkMass || d.density),
+        _rawMissing: [
+          (isRect && (d.width === null || d.width === undefined)) ? 'width' : '',
+          (isRect && (d.height === null || d.height === undefined)) ? 'height' : '',
+          (!isRect && (d.od === null || d.od === undefined)) ? 'od' : '',
+          (d.thk === null || d.thk === undefined) ? 'thk' : ''
+        ].filter(Boolean),
         exportPdf: Boolean(d.exportPdf),
         exportDxf: Boolean(d.exportDxf)
       };
@@ -2897,7 +2906,7 @@ Extract EVERY legible dimension and specification across all views (orthographic
 - "bore": primary bore diameter in mm (number, if applicable)
 - "thk": overall length or thickness in mm (number)
 - "width": base/overall width in mm (number, if applicable)
-- "height": overall height in mm (number, if applicable)
+- "height": overall height in mm (number; sum sub-dimensions like 5+1+4=10 if overall height is not explicitly labeled)
 - "weightKg": weight in kg if shown
 - "holes": array of legible hole groups [{ "tag": "A", "qty": n, "dia": mm, "pcd": mm, "depth": mm_or_null }]
 - "pockets": object if pockets exist
@@ -3091,6 +3100,12 @@ Return ONLY valid JSON with no markdown fences.`;
     // =========================================================================
     function runEngineeringSanityChecks(spec) {
       const warnings = [];
+      if (spec._rawMissing && spec._rawMissing.length > 0) {
+        warnings.push(`Missing Dimension(s): ${spec._rawMissing.join(', ')} not in drawing — using preview defaults. Update before running in SolidWorks.`);
+      }
+      if (state.mode === 'offline' && spec.notes && spec.notes.some(n => /groove|notch|slot|chamfer|taper|angle/i.test(n))) {
+        warnings.push('Custom Profile Notes Detected: Switch to AI Mode (top-right) to auto-sketch V-grooves, notches, or angled cuts in VBA.');
+      }
       if (!spec.partNumber || spec.partNumber === 'SW-PART-001') warnings.push('Company Standard: PartNumber is missing or default.');
       if (!spec.material) warnings.push('Company Standard: Material is not specified.');
       if (spec.shape === 'CIRCULAR') {
