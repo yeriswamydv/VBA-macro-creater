@@ -422,6 +422,10 @@
             </div>
           </div>
 
+          <div id="vbaLinterBar" class="hidden px-4 py-1.5 bg-amber-500/10 border-b border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span id="vbaLinterText" class="text-amber-200 font-medium"></span>
+            <button id="autoFixLinterBtn" type="button" class="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold">Auto-Fix VBA</button>
+          </div>
           <div class="flex-1 overflow-auto p-4 min-h-[560px] max-h-[820px]">
             <pre id="vbaOutputPre" class="text-xs leading-relaxed text-slate-200 whitespace-pre"></pre>
             <textarea id="vbaEditTextarea" rows="24" spellcheck="false" class="hidden mono w-full h-full min-h-[480px] bg-slate-950 border border-blue-500/40 rounded-lg p-3 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-blue-500 resize-y"></textarea>
@@ -450,10 +454,19 @@
               </div>
               <div id="threePreviewWrap" class="w-full h-[360px] rounded-lg overflow-hidden cursor-grab active:cursor-grabbing select-none bg-slate-950"></div>
               <div id="threeControlsBar" class="w-full flex flex-wrap items-center justify-between gap-2 pt-2">
-                <div class="inline-flex rounded-md bg-slate-800 p-0.5 border border-slate-700">
-                  <button id="modeShadedBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded bg-blue-600 text-white">Shaded</button>
-                  <button id="modeWireBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">Wireframe</button>
-                  <button id="modeXrayBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">X-Ray</button>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <div class="inline-flex rounded-md bg-slate-800 p-0.5 border border-slate-700">
+                    <button id="modeShadedBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded bg-blue-600 text-white">Shaded</button>
+                    <button id="modeWireBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">Wireframe</button>
+                    <button id="modeXrayBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">X-Ray</button>
+                  </div>
+                  <div class="inline-flex rounded-md bg-slate-800 p-0.5 border border-slate-700">
+                    <button id="viewIsoBtn" type="button" class="px-1.5 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">Iso</button>
+                    <button id="viewFrontBtn" type="button" class="px-1.5 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">Front</button>
+                    <button id="viewTopBtn" type="button" class="px-1.5 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">Top</button>
+                    <button id="viewRightBtn" type="button" class="px-1.5 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">Right</button>
+                  </div>
+                  <button id="toggleGridBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded bg-blue-600/25 text-blue-300 border border-blue-500/30">Grid</button>
                 </div>
                 <div class="flex items-center gap-2 text-[11px] text-slate-300">
                   <label for="sectionCutSlider">Section Cut:</label>
@@ -559,7 +572,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <h2 class="text-sm font-semibold text-white">5. SolidWorks VBA API Commands (Offline)</h2>
-          <span id="cmdCountBadge" class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[11px] font-semibold">80</span>
+          <span id="cmdCountBadge" class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[11px] font-semibold">84</span>
         </div>
         <div class="flex items-center gap-1.5"><input id="cmdSearchInput" type="text" placeholder="Search 80 SW API commands (e.g., Extrude, Mate, BOM, Fillet)..." class="w-full sm:w-72 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500" /><button type="button" data-collapse="cmdBody" class="collapse-btn px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Collapse</button></div>
       </div>
@@ -1573,6 +1586,9 @@ Fillet 5mm and chamfer 0.5mm`
         threeGroup = new THREE.Group();
         threeScene.add(threeGroup);
         threeScene.add(new THREE.AxesHelper(0.35));
+        window.swThreeGrid = new THREE.GridHelper(2.2, 16, 0x334155, 0x1e293b);
+        window.swThreeGrid.position.y = -0.35;
+        threeScene.add(window.swThreeGrid);
 
         window.addEventListener('resize', () => {
           if (!threeRenderer || !wrap.clientWidth) return;
@@ -1937,6 +1953,7 @@ Fillet 5mm and chamfer 0.5mm`
       state.vbaCode = generateVBA(spec);
       scriptMetaLabel.textContent = `${spec.partNumber} · ${spec.shape} · ${document.getElementById('optTroubleshoot').checked ? 'Troubleshooter Enabled' : 'Standard'}`;
       vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      if (typeof runVbaLinter === 'function') runVbaLinter();
       document.getElementById('vbaEditTextarea').value = state.vbaCode;
       renderParamsAndSchematic(spec);
     }
@@ -2072,6 +2089,57 @@ Fillet 5mm and chamfer 0.5mm`
       document.getElementById(activeId).className = 'px-2 py-0.5 text-[10px] font-medium rounded bg-blue-600 text-white';
       if (state.parsed) render3DSolidModel(state.parsed);
     }
+    // VBA Pre-Run Linter
+    function lintVBA(code) {
+      const issues = [];
+      if (/\.CreateLine\s+[^,\n]+,[^,\n]+,[^,\n]+,[^,\n]+\s*(?:'|\n|$)/im.test(code)) {
+        issues.push('CreateLine with 4 args (SolidWorks requires 6 args: x1,y1,0,x2,y2,0)');
+      }
+      if (/C:\\ProgramData\\SolidWorks\s+20\d\d/i.test(code)) {
+        issues.push('Hardcoded SolidWorks version template path');
+      }
+      if (/FeatureManager\.FeatureChamfer\s+[^\n]+,[^\n]+,[^\n]+,[^\n]+,[^\n]+/i.test(code)) {
+        issues.push('Invalid FeatureManager.FeatureChamfer 8-arg call');
+      }
+      return issues;
+    }
+
+    function runVbaLinter() {
+      const issues = lintVBA(state.vbaCode || '');
+      const bar = document.getElementById('vbaLinterBar');
+      const txt = document.getElementById('vbaLinterText');
+      if (issues.length > 0) {
+        txt.textContent = `Linter: ${issues.join(' · ')}`;
+        bar.classList.remove('hidden');
+      } else {
+        bar.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('autoFixLinterBtn').addEventListener('click', () => {
+      let c = state.vbaCode;
+      c = c.replace(/(\.CreateLine\s+)([^,\n]+),\s*([^,\n]+),\s*([^,\n]+),\s*([^,\n]+?)(\s*(?:'|\r?\n|$))/gim, '$1$2, $3, 0, $4, $5, 0$6');
+      c = c.replace(/"C:\\ProgramData\\SolidWorks[^"]*\\Part\.prtdot"/gi, 'swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplatePart)');
+      state.vbaCode = c;
+      vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      if (typeof runVbaLinter === 'function') runVbaLinter();
+      vbaEditTextarea.value = state.vbaCode;
+      runVbaLinter();
+      showToast('Auto-fixed VBA Linter issues!');
+    });
+
+    // 3D View Presets & Grid Toggle
+    document.getElementById('viewIsoBtn').addEventListener('click', () => { orbitTheta = 0.75; orbitPhi = 0.95; renderThreeScene(); });
+    document.getElementById('viewFrontBtn').addEventListener('click', () => { orbitTheta = 0; orbitPhi = Math.PI / 2; renderThreeScene(); });
+    document.getElementById('viewTopBtn').addEventListener('click', () => { orbitTheta = 0; orbitPhi = 0.08; renderThreeScene(); });
+    document.getElementById('viewRightBtn').addEventListener('click', () => { orbitTheta = Math.PI / 2; orbitPhi = Math.PI / 2; renderThreeScene(); });
+    document.getElementById('toggleGridBtn').addEventListener('click', () => {
+      if (window.swThreeGrid) {
+        window.swThreeGrid.visible = !window.swThreeGrid.visible;
+        renderThreeScene();
+      }
+    });
+
     document.getElementById('modeShadedBtn').addEventListener('click', () => setThreeDisplay('shaded'));
     document.getElementById('modeWireBtn').addEventListener('click', () => setThreeDisplay('wire'));
     document.getElementById('modeXrayBtn').addEventListener('click', () => setThreeDisplay('xray'));
@@ -2501,7 +2569,11 @@ Extra user error notes: ${err || 'None'}`;
       { cat: 'Enterprise', name: 'InsertNote (Drawing Annotation)', desc: 'Place a text note or callout on the active drawing sheet.', code: `Dim swNote As SldWorks.Note\nSet swNote = swModel.InsertNote("ALL DIMENSIONS IN MM. DO NOT SCALE.")` },
       { cat: 'Enterprise', name: 'SelectByMark (Multi-Entity Selection)', desc: 'Append selections with specific Mark values for Loft/Sweep/Pattern.', code: `bRet = swModel.Extension.SelectByID2("Axis1", "AXIS", 0, 0, 0, True, 1, Nothing, 0)\nbRet = swModel.Extension.SelectByID2("Pocket_Seed", "BODYFEATURE", 0, 0, 0, True, 4, Nothing, 0)` },
       { cat: 'Enterprise', name: 'CustomPropertyManager.GetAll2', desc: 'Read all existing custom properties from a Part or Assembly.', code: `Dim vNames As Variant, vTypes As Variant, vVals As Variant\nswCustProp.GetAll2 vNames, vTypes, vVals, Nothing` },
-      { cat: 'Enterprise', name: 'CloseDoc & Quit SolidWorks', desc: 'Cleanly close active document after batch export.', code: `swApp.CloseDoc swModel.GetTitle` }
+      { cat: 'Enterprise', name: 'CloseDoc & Quit SolidWorks', desc: 'Cleanly close active document after batch export.', code: `swApp.CloseDoc swModel.GetTitle` },
+      { cat: 'Feature', name: 'InsertCutSwept4 (Sweep Cut)', desc: 'Sweep a sketch profile (Mark=1) as a cut along a path (Mark=4).', code: `Set swFeat = swFeatMgr.InsertCutSwept4(False, True, 0, False, False, 0, 0, False, 0, 0, 0, 0, True, True, 0, True, True, True, False)` },
+      { cat: 'Feature', name: 'FeatureRevolve2 (Revolve Cut)', desc: 'Revolve active sketch profile 360 deg as a material-removing cut.', code: `Set swFeat = swFeatMgr.FeatureRevolve2(True, True, False, True, False, False, 0, 0, 2 * 3.14159265358979, 0, False, False, 0.01, 0.01, 0, 0, 0, True, True, True)` },
+      { cat: 'Sketch', name: 'SketchMirror (Mirror Sketch Entities)', desc: 'Mirror selected sketch entities across a selected centerline.', code: `swModel.SketchMirror` },
+      { cat: 'Sketch', name: 'RotateOrScaleAboutPoint (Rotate Sketch)', desc: 'Rotate selected sketch entities around (X, Y, Z) by angle in radians.', code: `swModel.Extension.RotateOrScaleAboutPoint 0, 0, 0, 0.78539816, 1#, False, True` }
     ];
 
     let activeCmdCat = 'All';
@@ -2558,6 +2630,7 @@ Extra user error notes: ${err || 'None'}`;
             state.vbaCode += '\n' + snippet;
           }
           vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      if (typeof runVbaLinter === 'function') runVbaLinter();
           editTa.value = state.vbaCode;
       document.getElementById('vbaEditTextarea').value = state.vbaCode;
           document.querySelector('[data-tab="script"]').click();
@@ -2626,6 +2699,7 @@ Return ONLY raw VBA code with no markdown fences.`;
           state.vbaCode = cleaned;
           scriptMetaLabel.textContent = `AI Generated (${state.provider.toUpperCase()}) · Troubleshooter Enabled`;
           vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      if (typeof runVbaLinter === 'function') runVbaLinter();
       document.getElementById('vbaEditTextarea').value = state.vbaCode;
           document.querySelector('[data-tab="script"]').click();
           showToast('AI VBA Macro generated');
@@ -2665,6 +2739,7 @@ Return ONLY raw VBA code with no markdown fences.`;
       if (isEditing) {
         state.vbaCode = vbaEditTextarea.value;
         vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      if (typeof runVbaLinter === 'function') runVbaLinter();
         vbaEditTextarea.classList.add('hidden');
         vbaOutputPre.classList.remove('hidden');
         toggleEditVbaBtn.textContent = 'Edit Script';
@@ -2705,6 +2780,7 @@ ErrHandler:
     MsgBox "Failed at: " & currentStep & vbCrLf & Err.Description, vbCritical, "SW MacroForge"
 End Sub`;
       vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      if (typeof runVbaLinter === 'function') runVbaLinter();
       vbaEditTextarea.value = state.vbaCode;
       if (vbaEditTextarea.classList.contains('hidden')) toggleEditVbaBtn.click();
       scriptMetaLabel.textContent = 'Manual Blank Macro · Edit Mode';
@@ -2748,6 +2824,7 @@ End Sub`;
       document.getElementById('troubleshootDiffBox').classList.add('hidden');
       highlightedVbaLines = new Set();
       vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      if (typeof runVbaLinter === 'function') runVbaLinter();
     });
 
     document.getElementById('applyFixBtn').addEventListener('click', async () => {
@@ -2759,6 +2836,7 @@ End Sub`;
         refreshAll();
         computeAndShowVbaDiff(beforeVbaSnapshot, state.vbaCode);
         vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      if (typeof runVbaLinter === 'function') runVbaLinter();
         pushHistory('Fixed from Error');
         document.getElementById('vbaScriptSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
         showToast('Updated JSON & regenerated VBA Macro!');
@@ -2830,6 +2908,7 @@ End Sub`;
 
       computeAndShowVbaDiff(beforeVbaSnapshot, state.vbaCode);
       vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      if (typeof runVbaLinter === 'function') runVbaLinter();
       vbaEditTextarea.value = state.vbaCode;
       scriptMetaLabel.textContent = `${state.parsed ? state.parsed.partNumber : 'Macro'} · Upgraded from Feedback`;
       document.querySelector('[data-tab="script"]').click();
@@ -3068,6 +3147,7 @@ Then list every legible feature dimension (V-grooves, slots, notches, chamfers, 
       if (idx === '') return;
       state.vbaCode = scriptHistory[Number(idx)].code;
       vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      if (typeof runVbaLinter === 'function') runVbaLinter();
       vbaEditTextarea.value = state.vbaCode;
       showToast(`Restored ${scriptHistory[Number(idx)].label}`);
     });
@@ -3088,18 +3168,31 @@ Then list every legible feature dimension (V-grooves, slots, notches, chamfers, 
     document.getElementById('saveToLibBtn').addEventListener('click', () => {
       const name = (state.parsed && state.parsed.partNumber) ? state.parsed.partNumber : 'Spec_' + Date.now();
       const lib = getLib();
-      lib[name] = designInput.value;
+      lib[name] = { specText: designInput.value, vbaCode: state.vbaCode };
       try { localStorage.setItem('sw_macroforge_lib', JSON.stringify(lib)); } catch (e) {}
       renderLibDropdown();
-      showToast(`Saved "${name}" to library`);
+      showToast(`Saved "${name}" (Spec + VBA) to library`);
     });
     savedLibSelect.addEventListener('change', () => {
       const k = savedLibSelect.value;
       if (!k) return;
       const lib = getLib();
-      if (lib[k]) {
-        designInput.value = lib[k];
-        refreshAll();
+      const entry = lib[k];
+      if (entry) {
+        if (typeof entry === 'string') {
+          designInput.value = entry;
+          refreshAll();
+        } else {
+          designInput.value = entry.specText || '';
+          refreshAll();
+          if (entry.vbaCode) {
+            state.vbaCode = entry.vbaCode;
+            vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
+      if (typeof runVbaLinter === 'function') runVbaLinter();
+            vbaEditTextarea.value = state.vbaCode;
+            runVbaLinter();
+          }
+        }
         showToast(`Loaded "${k}"`);
       }
     });
