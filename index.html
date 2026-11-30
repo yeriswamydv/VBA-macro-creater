@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SW MacroForge — SolidWorks VBA Macro Studio</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
     body {
@@ -418,7 +419,7 @@
 
         <!-- TAB 2: DETECTED PARAMETERS & 2D SCHEMATIC -->
         <div id="tab-params" class="tab-panel hidden flex-1 p-4 overflow-auto space-y-4">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="grid grid-cols-1 gap-4">
             <!-- 2D Schematic Preview -->
             <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-col items-center justify-center">
               <div class="w-full flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -428,11 +429,17 @@
                     <button id="previewIsoBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded bg-blue-600 text-white">3D Iso</button>
                     <button id="preview2dBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">2D Top</button>
                   </div>
+                  <div class="inline-flex rounded-md bg-slate-800 p-0.5 border border-slate-700">
+                    <button id="zoomOutBtn" type="button" title="Zoom Out" class="px-2 py-0.5 text-[10px] font-bold rounded text-slate-300 hover:text-white">&minus;</button>
+                    <button id="zoomResetBtn" type="button" title="Reset View" class="px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">Fit</button>
+                    <button id="zoomInBtn" type="button" title="Zoom In" class="px-2 py-0.5 text-[10px] font-bold rounded text-slate-300 hover:text-white">+</button>
+                  </div>
                 </div>
                 <span id="schematicDimLabel" class="text-[11px] text-cyan-400 font-mono">OD 720 &times; ID 480 mm</span>
               </div>
-              <svg id="schematicSvg" viewBox="-400 -400 800 800" class="w-full max-w-[280px] h-auto cursor-grab active:cursor-grabbing select-none"></svg>
-              <span id="dragRotateHint" class="text-[10px] text-slate-500 mt-1">Click &amp; drag to rotate 3D model</span>
+              <div id="threePreviewWrap" class="w-full h-[360px] rounded-lg overflow-hidden cursor-grab active:cursor-grabbing select-none bg-slate-950"></div>
+              <svg id="schematicSvg" viewBox="-400 -400 800 800" class="hidden w-full max-w-[440px] h-[340px] cursor-grab active:cursor-grabbing select-none"></svg>
+              <span id="dragRotateHint" class="text-[10px] text-slate-500 mt-1">Click &amp; drag to rotate 3D · Scroll or +/- to zoom</span>
             </div>
 
             <!-- Metadata & Summary -->
@@ -441,7 +448,7 @@
                 <h3 class="text-xs font-semibold text-slate-300">Parsed Part Metadata</h3>
                 <div class="flex items-center gap-1.5"><span id="estimatedMassBadge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Est. Mass: -- kg</span><button id="printSpecBtn" type="button" class="px-2 py-0.5 text-[11px] font-medium rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700">Print Spec PDF</button></div>
               </div>
-              <div id="parsedMetaGrid" class="grid grid-cols-2 gap-2 text-xs"></div>
+              <div id="parsedMetaGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs"></div>
             </div>
           </div>
 
@@ -761,11 +768,24 @@ Fillet 5mm and chamfer 0.5mm`
       const cbUpto = matchNum(/\b(\d+(?:\.\d+)?)\s*mm\s*(?:upto|up\s*to|deep|dp)\b/i);
       const remDia = matchNum(/\bremaining\s+\d+(?:\.\d+)?\s*mm\s*(?:of|dia)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
 
-      const holeQty = matchNum(/\b(\d+)\s*(?:x\s*)?(?:[A-Za-z]+\s+){0,3}?(?:holes?|corners?)\b/i);
-      const holeDia = matchNum(/\bholes?[^\n]*?(?:dia(?:meter)?|ø|d)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i);
+      const holeQty = matchNum(/\b(\d+)\s*(?:x\s*)?(?:[A-Za-z]+\s*){0,3}?(?:holes?|corners?)\b/i);
+      const holeDia = matchNum(/\b(?:holes?|corners?)[^\n]*?(?:dia(?:meter)?|ø|d)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i)
+        || matchNum(/\b(?:dia(?:meter)?|ø)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i);
       const holePcd = matchNum(/\bpcd\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
 
-      if (hasCB && (has4Corners || holeQty === 4)) {
+      // Detect split edge distances: e.g. "20mm distance from the edges for 2 holes and 30mm for 2holes"
+      const splitMatches = [...trimmed.matchAll(/(\d+(?:\.\d+)?)\s*mm\b[^.\n]{0,50}?\bfor\s*(\d+)\s*holes?\b/gi)];
+
+      if (splitMatches.length >= 2) {
+        const sides = ['left', 'right'];
+        free.rectHoles = splitMatches.map((m, i) => ({
+          tag: String.fromCharCode(65 + i),
+          qty: Number(m[2]),
+          dia: holeDia || 10,
+          inset: Number(m[1]),
+          side: sides[i % 2]
+        }));
+      } else if (hasCB && (has4Corners || holeQty === 4)) {
         free.holeQty = 4;
         free.holeInset = edgeInset || 25;
         free.cbDia = cbPair ? Number(cbPair[1]) : (matchNum(/counter\s*bore[^\d]{0,20}(\d+(?:\.\d+)?)/i) || 20);
@@ -834,6 +854,7 @@ Fillet 5mm and chamfer 0.5mm`
         cbDepth: num(['cbDepth', 'counterboreDepth'], 0),
         pockets: d.pockets || null,
         holes: Array.isArray(d.holes) ? d.holes : [],
+        rectHoles: Array.isArray(d.rectHoles) ? d.rectHoles : [],
         notes: Array.isArray(d.notes) ? d.notes : [],
         fillet: num(['fillet', 'filletRadius', 'edgeFillet'], 0),
         chamfer: num(['chamfer', 'chamferSize', 'edgeBreak'], 0),
@@ -1112,6 +1133,39 @@ Fillet 5mm and chamfer 0.5mm`
           lines.push(`    swFeat.Name = "Holes_${h.tag || (idx + 1)}"`);
           lines.push(``);
         });
+      } else if (spec.shape === 'RECTANGULAR' && spec.rectHoles && spec.rectHoles.length > 0) {
+        spec.rectHoles.forEach((rh, idx) => {
+          const tag = rh.tag || String.fromCharCode(65 + idx);
+          const inset = Number(rh.inset || 20);
+          const dia = Number(rh.dia || 10);
+          const qty = Number(rh.qty || 2);
+          const side = String(rh.side || 'left').toLowerCase();
+          lines.push(`    ' --- RECT HOLE GROUP ${tag}: ${qty}x DIA ${dia} mm (EDGE INSET ${inset} mm, ${side.toUpperCase()}) ---`);
+          lines.push(`    currentStep = "Creating Rect Hole Group ${tag}"`);
+          lines.push(`    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`);
+          lines.push(`    swSketchMgr.AddToDB = True`);
+          lines.push(`    swSketchMgr.InsertSketch True`);
+          lines.push(`    Dim rx_${idx} As Double, ry_${idx} As Double`);
+          lines.push(`    rx_${idx} = ((${spec.width} / 2#) - ${inset})${scale}`);
+          lines.push(`    ry_${idx} = ((${spec.height} / 2#) - ${inset})${scale}`);
+          if (qty === 4) {
+            lines.push(`    swSketchMgr.CreateCircleByRadius rx_${idx}, ry_${idx}, 0, (${dia} / 2#)${scale}`);
+            lines.push(`    swSketchMgr.CreateCircleByRadius -rx_${idx}, ry_${idx}, 0, (${dia} / 2#)${scale}`);
+            lines.push(`    swSketchMgr.CreateCircleByRadius -rx_${idx}, -ry_${idx}, 0, (${dia} / 2#)${scale}`);
+            lines.push(`    swSketchMgr.CreateCircleByRadius rx_${idx}, -ry_${idx}, 0, (${dia} / 2#)${scale}`);
+          } else if (side === 'right') {
+            lines.push(`    swSketchMgr.CreateCircleByRadius rx_${idx}, ry_${idx}, 0, (${dia} / 2#)${scale}`);
+            lines.push(`    swSketchMgr.CreateCircleByRadius rx_${idx}, -ry_${idx}, 0, (${dia} / 2#)${scale}`);
+          } else {
+            lines.push(`    swSketchMgr.CreateCircleByRadius -rx_${idx}, ry_${idx}, 0, (${dia} / 2#)${scale}`);
+            lines.push(`    swSketchMgr.CreateCircleByRadius -rx_${idx}, -ry_${idx}, 0, (${dia} / 2#)${scale}`);
+          }
+          lines.push(`    swSketchMgr.InsertSketch True`);
+          lines.push(`    swSketchMgr.AddToDB = False`);
+          lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(True, False, True, swEndCondThroughAll, 0, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
+          lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + ${130 + idx}, , "Rect Hole Group ${tag} cut failed."`);
+          lines.push(``);
+        });
       } else if (spec.shape === 'RECTANGULAR' && spec.holeQty === 4) {
         lines.push(`    ' --- 4X CORNER THRU HOLES (DIA ${spec.holeDia} mm, INSET ${spec.holeInset} mm) ---`);
         lines.push(`    currentStep = "Creating 4x Corner Thru Holes"`);
@@ -1370,6 +1424,20 @@ Fillet 5mm and chamfer 0.5mm`
         // Top face
         svg += `<polygon points="${poly([t1, t2, t3, t4])}" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" />`;
 
+        if (spec.rectHoles && spec.rectHoles.length > 0) {
+          spec.rectHoles.forEach((rh, idx) => {
+            const hx = (W / 2 - Number(rh.inset || 20)) * s;
+            const hy = (H / 2 - Number(rh.inset || 20)) * s;
+            const hr = Math.max((Number(rh.dia || 10) / 2) * s, 4);
+            const color = idx === 0 ? '#34d399' : '#fbbf24';
+            const pts = rh.qty === 4 ? [[-hx,-hy],[hx,-hy],[hx,hy],[-hx,hy]]
+              : (String(rh.side).toLowerCase() === 'right' ? [[hx,-hy],[hx,hy]] : [[-hx,-hy],[-hx,hy]]);
+            pts.forEach(([x,y]) => {
+              const [px, py] = isoPt(x, y, Z / 2);
+              svg += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${hr.toFixed(1)}" ry="${(hr * 0.58).toFixed(1)}" fill="#020617" stroke="${color}" stroke-width="1.8" />`;
+            });
+          });
+        }
         if (spec.holeQty === 4) {
           const hx = (W / 2 - spec.holeInset) * s;
           const hy = (H / 2 - spec.holeInset) * s;
@@ -1398,13 +1466,224 @@ Fillet 5mm and chamfer 0.5mm`
       return svg;
     }
 
+    // =========================================================================
+    // THREE.JS REAL 3D SHADED SOLID MODEL PREVIEW (WITH POCKETS & COUNTERBORES)
+    // =========================================================================
+    let threeScene = null, threeCamera = null, threeRenderer = null, threeGroup = null;
+    let orbitTheta = 0.75, orbitPhi = 0.95, orbitDist = 2.6;
+
+    function initThreeIfNeeded() {
+      const wrap = document.getElementById('threePreviewWrap');
+      if (!wrap || typeof THREE === 'undefined') return false;
+      if (threeRenderer) return true;
+      try {
+        threeScene = new THREE.Scene();
+        threeScene.background = new THREE.Color(0x020617);
+        const w = wrap.clientWidth || 560, h = wrap.clientHeight || 360;
+        threeCamera = new THREE.PerspectiveCamera(40, w / h, 0.01, 100);
+        threeRenderer = new THREE.WebGLRenderer({ antialias: true });
+        threeRenderer.setSize(w, h);
+        threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        wrap.innerHTML = '';
+        wrap.appendChild(threeRenderer.domElement);
+
+        threeScene.add(new THREE.AmbientLight(0xcbd5e1, 0.65));
+        const dir1 = new THREE.DirectionalLight(0xffffff, 0.9);
+        dir1.position.set(3, 5, 4);
+        threeScene.add(dir1);
+        const dir2 = new THREE.DirectionalLight(0x38bdf8, 0.4);
+        dir2.position.set(-4, -3, 2);
+        threeScene.add(dir2);
+
+        threeGroup = new THREE.Group();
+        threeScene.add(threeGroup);
+        threeScene.add(new THREE.AxesHelper(0.35));
+
+        window.addEventListener('resize', () => {
+          if (!threeRenderer || !wrap.clientWidth) return;
+          threeCamera.aspect = wrap.clientWidth / (wrap.clientHeight || 360);
+          threeCamera.updateProjectionMatrix();
+          threeRenderer.setSize(wrap.clientWidth, wrap.clientHeight || 360);
+          renderThreeScene();
+        });
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function updateThreeCamera() {
+      if (!threeCamera) return;
+      const dist = orbitDist / Math.max(previewZoom, 0.35);
+      threeCamera.position.set(
+        dist * Math.sin(orbitPhi) * Math.cos(orbitTheta),
+        dist * Math.cos(orbitPhi),
+        dist * Math.sin(orbitPhi) * Math.sin(orbitTheta)
+      );
+      threeCamera.lookAt(0, 0, 0);
+    }
+
+    function renderThreeScene() {
+      if (!threeRenderer || !threeScene || !threeCamera) return;
+      updateThreeCamera();
+      threeRenderer.render(threeScene, threeCamera);
+    }
+
+    function makeCirclePath(cx, cy, r, cw = true) {
+      const p = new THREE.Path();
+      p.absarc(cx, cy, r, 0, Math.PI * 2, cw);
+      return p;
+    }
+
+    function addExtrudedLayer(shape, depth, zStart, colorHex) {
+      const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 48 });
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.42, roughness: 0.38 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = zStart;
+      threeGroup.add(mesh);
+
+      const edges = new THREE.EdgesGeometry(geo, 25);
+      const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 }));
+      line.rotation.x = -Math.PI / 2;
+      line.position.y = zStart;
+      threeGroup.add(line);
+    }
+
+    function render3DSolidModel(spec) {
+      if (!initThreeIfNeeded()) return false;
+      while (threeGroup.children.length > 0) {
+        const c = threeGroup.children.pop();
+        if (c.geometry) c.geometry.dispose();
+        if (c.material) c.material.dispose();
+      }
+
+      const maxDim = spec.shape === 'CIRCULAR' ? Math.max(spec.od, spec.thk, 20) : Math.max(spec.width, spec.height, spec.thk, 20);
+      const S = 1.4 / maxDim; // normalize part to ~1.4 world units
+      const T = Math.max(spec.thk * S, 0.04);
+
+      if (spec.shape === 'CIRCULAR') {
+        const rOut = (spec.od / 2) * S;
+        const rIn = (spec.bore / 2) * S;
+
+        const addThruHoles = (shp, includeBlind) => {
+          if (rIn > 0) shp.holes.push(makeCirclePath(0, 0, rIn, true));
+          (spec.holes || []).forEach(h => {
+            if (!includeBlind && h.depth) return;
+            const pcdR = (h.pcd / 2) * S;
+            const hr = Math.max((h.dia / 2) * S, 0.008);
+            const count = Array.isArray(h.angles) ? h.angles.length : h.qty;
+            for (let i = 0; i < count; i++) {
+              const deg = Array.isArray(h.angles) ? h.angles[i] : ((h.start || 0) + i * (h.step || 360 / count));
+              const rad = (deg * Math.PI) / 180;
+              shp.holes.push(makeCirclePath(pcdR * Math.cos(rad), pcdR * Math.sin(rad), hr, true));
+            }
+          });
+        };
+
+        const p = spec.pockets;
+        if (p && p.n && p.depth > 0 && p.depth < spec.thk) {
+          const pDepth = p.depth * S;
+          const floorH = T - pDepth;
+
+          // Lower floor layer (with bore + thru holes)
+          const floorShp = new THREE.Shape();
+          floorShp.absarc(0, 0, rOut, 0, Math.PI * 2, false);
+          addThruHoles(floorShp, false);
+          addExtrudedLayer(floorShp, floorH, -T / 2, 0x64748b);
+
+          // Upper pocketed layer (with bore + pockets + all holes)
+          const upperShp = new THREE.Shape();
+          upperShp.absarc(0, 0, rOut, 0, Math.PI * 2, false);
+          addThruHoles(upperShp, true);
+
+          const r1 = p.rin * S, r2 = p.rout * S, rib = p.rib * S;
+          const halfS = (Math.PI / p.n) - (rib / (2 * Math.max(r1, 0.01)));
+          for (let i = 0; i < p.n; i++) {
+            const cA = (i * 2 * Math.PI) / p.n;
+            const a1 = cA - halfS, a2 = cA + halfS;
+            const pk = new THREE.Path();
+            pk.moveTo(r1 * Math.cos(a1), r1 * Math.sin(a1));
+            pk.lineTo(r2 * Math.cos(a1), r2 * Math.sin(a1));
+            pk.absarc(0, 0, r2, a1, a2, false);
+            pk.lineTo(r1 * Math.cos(a2), r1 * Math.sin(a2));
+            pk.absarc(0, 0, r1, a2, a1, true);
+            upperShp.holes.push(pk);
+          }
+          addExtrudedLayer(upperShp, pDepth, -T / 2 + floorH, 0x94a3b8);
+        } else {
+          const shp = new THREE.Shape();
+          shp.absarc(0, 0, rOut, 0, Math.PI * 2, false);
+          addThruHoles(shp, true);
+          addExtrudedLayer(shp, T, -T / 2, 0x94a3b8);
+        }
+      } else {
+        const hw = (spec.width / 2) * S, hh = (spec.height / 2) * S;
+        const makeRectShape = () => {
+          const shp = new THREE.Shape();
+          shp.moveTo(-hw, -hh); shp.lineTo(hw, -hh); shp.lineTo(hw, hh); shp.lineTo(-hw, hh); shp.closePath();
+          return shp;
+        };
+
+        const addRectThru = (shp, useCbDia) => {
+          if (spec.rectHoles && spec.rectHoles.length > 0) {
+            spec.rectHoles.forEach(rh => {
+              const hx = (spec.width / 2 - Number(rh.inset || 20)) * S;
+              const hy = (spec.height / 2 - Number(rh.inset || 20)) * S;
+              const hr = Math.max((Number(rh.dia || 10) / 2) * S, 0.01);
+              const pts = rh.qty === 4 ? [[-hx,-hy],[hx,-hy],[hx,hy],[-hx,hy]]
+                : (String(rh.side).toLowerCase() === 'right' ? [[hx,-hy],[hx,hy]] : [[-hx,-hy],[-hx,hy]]);
+              pts.forEach(([x, y]) => shp.holes.push(makeCirclePath(x, y, hr, true)));
+            });
+          } else if (spec.holeQty === 4) {
+            const hx = (spec.width / 2 - spec.holeInset) * S;
+            const hy = (spec.height / 2 - spec.holeInset) * S;
+            const dia = useCbDia ? spec.cbDia : spec.holeDia;
+            const hr = Math.max((dia / 2) * S, 0.01);
+            [[-hx,-hy],[hx,-hy],[hx,hy],[-hx,hy]].forEach(([x, y]) => shp.holes.push(makeCirclePath(x, y, hr, true)));
+          }
+        };
+
+        if (spec.holeQty === 4 && spec.cbDia > 0 && spec.cbDepth > 0 && spec.cbDepth < spec.thk) {
+          const cbD = spec.cbDepth * S;
+          const lowerH = T - cbD;
+          const lowerShp = makeRectShape();
+          addRectThru(lowerShp, false);
+          addExtrudedLayer(lowerShp, lowerH, -T / 2, 0x64748b);
+
+          const upperShp = makeRectShape();
+          addRectThru(upperShp, true);
+          addExtrudedLayer(upperShp, cbD, -T / 2 + lowerH, 0x94a3b8);
+        } else {
+          const shp = makeRectShape();
+          addRectThru(shp, false);
+          addExtrudedLayer(shp, T, -T / 2, 0x94a3b8);
+        }
+      }
+
+      renderThreeScene();
+      return true;
+    }
+
     function renderParamsAndSchematic(spec) {
+      const threeWrap = document.getElementById('threePreviewWrap');
       if (previewMode === 'iso') {
         schematicDimLabel.textContent = spec.shape === 'CIRCULAR'
           ? `OD ${spec.od} × Bore ${spec.bore} × ${spec.thk} mm`
           : `${spec.width} × ${spec.height} × ${spec.thk} mm`;
-        schematicSvg.innerHTML = renderIsoSvg(spec);
-      } else if (spec.shape === 'CIRCULAR') {
+        if (render3DSolidModel(spec)) {
+          threeWrap.classList.remove('hidden');
+          schematicSvg.classList.add('hidden');
+        } else {
+          threeWrap.classList.add('hidden');
+          schematicSvg.classList.remove('hidden');
+          schematicSvg.innerHTML = renderIsoSvg(spec);
+        }
+      } else {
+        threeWrap.classList.add('hidden');
+        schematicSvg.classList.remove('hidden');
+      }
+      if (previewMode !== 'iso' && spec.shape === 'CIRCULAR') {
         schematicDimLabel.textContent = `OD ${spec.od} × Bore ${spec.bore} mm`;
         const maxR = Math.max(spec.od / 2, 10);
         const s = 340 / maxR;
@@ -1451,6 +1730,19 @@ Fillet 5mm and chamfer 0.5mm`
         const s = 560 / maxD;
         const w = spec.width * s, h = spec.height * s;
         let svg = `<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5" />`;
+        if (spec.rectHoles && spec.rectHoles.length > 0) {
+          spec.rectHoles.forEach((rh, idx) => {
+            const hx = (spec.width / 2 - Number(rh.inset || 20)) * s;
+            const hy = (spec.height / 2 - Number(rh.inset || 20)) * s;
+            const hr = Math.max((Number(rh.dia || 10) / 2) * s, 5);
+            const color = idx === 0 ? '#34d399' : '#fbbf24';
+            const pts = rh.qty === 4 ? [[-hx,-hy],[hx,-hy],[hx,hy],[-hx,hy]]
+              : (String(rh.side).toLowerCase() === 'right' ? [[hx,-hy],[hx,hy]] : [[-hx,-hy],[-hx,hy]]);
+            pts.forEach(([x,y]) => {
+              svg += `<circle cx="${x}" cy="${y}" r="${hr}" fill="#020617" stroke="${color}" stroke-width="2" />`;
+            });
+          });
+        }
         if (spec.holeQty === 4) {
           const hx = (spec.width / 2 - spec.holeInset) * s;
           const hy = (spec.height / 2 - spec.holeInset) * s;
@@ -1495,6 +1787,11 @@ Fillet 5mm and chamfer 0.5mm`
       const estKg = Math.max(0.01, (volMm3 / 1000) * (spec.density || 2.7) / 1000);
       document.getElementById('estimatedMassBadge').textContent = `Est. Mass: ${estKg.toFixed(2)} kg`;
 
+      if (spec.rectHoles && spec.rectHoles.length > 0) {
+        spec.rectHoles.forEach((rh, idx) => {
+          featItems.push(`Hole Group ${rh.tag || String.fromCharCode(65 + idx)}: ${rh.qty}× Ø${rh.dia} mm THRU (${rh.side || 'left'} edge inset ${rh.inset} mm)`);
+        });
+      }
       if (spec.cbDia > 0 && spec.holeQty === 4) {
         featItems.push(`4× Corner Counterbore — Ø${spec.cbDia} mm × ${spec.cbDepth} mm DP / Ø${spec.holeDia} mm THRU (Inset ${spec.holeInset} mm)`);
       } else if (spec.holeQty > 0) {
@@ -1759,6 +2056,7 @@ Fillet 5mm and chamfer 0.5mm`
         btn.classList.remove('border-transparent', 'text-slate-400', 'font-medium');
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
         document.getElementById('tab-' + target).classList.remove('hidden');
+        if (target === 'params' && state.parsed) { setTimeout(() => { if (threeRenderer && document.getElementById('threePreviewWrap').clientWidth) { const w = document.getElementById('threePreviewWrap').clientWidth; threeCamera.aspect = w / 360; threeCamera.updateProjectionMatrix(); threeRenderer.setSize(w, 360); } renderParamsAndSchematic(state.parsed); }, 30); }
       });
     });
 
@@ -2750,6 +3048,35 @@ Return ONLY valid JSON with no markdown fences.`;
       if (state.parsed) renderParamsAndSchematic(state.parsed);
     });
 
+    let previewZoom = 1.0;
+    function applyPreviewZoom() {
+      const half = 400 / previewZoom;
+      document.getElementById('schematicSvg').setAttribute('viewBox', `${-half} ${-half} ${half * 2} ${half * 2}`);
+      if (previewMode === 'iso') renderThreeScene();
+    }
+    document.getElementById('zoomInBtn').addEventListener('click', () => {
+      previewZoom = Math.min(3.0, previewZoom * 1.25);
+      applyPreviewZoom();
+    });
+    document.getElementById('zoomOutBtn').addEventListener('click', () => {
+      previewZoom = Math.max(0.4, previewZoom / 1.25);
+      applyPreviewZoom();
+    });
+    document.getElementById('zoomResetBtn').addEventListener('click', () => {
+      previewZoom = 1.0;
+      orbitTheta = 0.75;
+      orbitPhi = 0.95;
+      isoYaw = 45;
+      isoPitch = 35;
+      applyPreviewZoom();
+      if (state.parsed) renderParamsAndSchematic(state.parsed);
+    });
+    document.getElementById('schematicSvg').addEventListener('wheel', (e) => {
+      e.preventDefault();
+      previewZoom = e.deltaY < 0 ? Math.min(3.0, previewZoom * 1.12) : Math.max(0.4, previewZoom / 1.12);
+      applyPreviewZoom();
+    }, { passive: false });
+
     let isDragging3D = false, lastDragX = 0, lastDragY = 0;
     const svgEl = document.getElementById('schematicSvg');
     svgEl.addEventListener('mousedown', (e) => {
@@ -2776,6 +3103,35 @@ Return ONLY valid JSON with no markdown fences.`;
       if (state.parsed) renderParamsAndSchematic(state.parsed);
     }, { passive: true });
     window.addEventListener('touchend', () => { isDragging3D = false; });
+
+    const threeWrapEl = document.getElementById('threePreviewWrap');
+    let isOrbiting = false, orbX = 0, orbY = 0;
+    threeWrapEl.addEventListener('mousedown', (e) => { isOrbiting = true; orbX = e.clientX; orbY = e.clientY; });
+    window.addEventListener('mousemove', (e) => {
+      if (!isOrbiting) return;
+      orbitTheta -= (e.clientX - orbX) * 0.01;
+      orbitPhi = Math.max(0.15, Math.min(Math.PI - 0.15, orbitPhi - (e.clientY - orbY) * 0.01));
+      orbX = e.clientX; orbY = e.clientY;
+      renderThreeScene();
+    });
+    window.addEventListener('mouseup', () => { isOrbiting = false; });
+    threeWrapEl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      previewZoom = e.deltaY < 0 ? Math.min(3.5, previewZoom * 1.12) : Math.max(0.4, previewZoom / 1.12);
+      renderThreeScene();
+    }, { passive: false });
+    threeWrapEl.addEventListener('touchstart', (e) => {
+      if (!e.touches[0]) return;
+      isOrbiting = true; orbX = e.touches[0].clientX; orbY = e.touches[0].clientY;
+    }, { passive: true });
+    threeWrapEl.addEventListener('touchmove', (e) => {
+      if (!isOrbiting || !e.touches[0]) return;
+      orbitTheta -= (e.touches[0].clientX - orbX) * 0.01;
+      orbitPhi = Math.max(0.15, Math.min(Math.PI - 0.15, orbitPhi - (e.touches[0].clientY - orbY) * 0.01));
+      orbX = e.touches[0].clientX; orbY = e.touches[0].clientY;
+      renderThreeScene();
+    }, { passive: true });
+    window.addEventListener('touchend', () => { isOrbiting = false; });
 
     // How to Run in SolidWorks Modal
     const howToRunModal = document.getElementById('howToRunModal');
