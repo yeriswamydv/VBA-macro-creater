@@ -757,7 +757,7 @@ Fillet 5mm and chamfer 0.5mm`
         return { ok: true, format: 'TEXT/YAML', data: kvData, fieldCount: kvCount };
       }
 
-      // 4. Free-Style Natural Engineering Text Parser (e.g. "width 240mm and length 160mm, thk 14mm")
+      // 4. Free-Style Natural Engineering Text Parser
       const free = {};
       const matchNum = (regex) => {
         const m = trimmed.match(regex);
@@ -767,67 +767,79 @@ Fillet 5mm and chamfer 0.5mm`
         const m = trimmed.match(regex);
         return m ? m[1].trim() : undefined;
       };
+      const isBlankVal = (v) => !v || /^(?:not\s*(?:explicitly\s*)?specified|missing|none|n\/a|-)$/i.test(v.trim());
 
-      const w = matchNum(/\b(?:width|w)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
-      const l = matchNum(/\b(?:length|height|len|h|l)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
-      const od = matchNum(/\b(?:od|outer\s*dia(?:meter)?|diameter|dia)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
-      const bore = matchNum(/\b(?:bore|id|inner\s*dia(?:meter)?)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
-      const thk = matchNum(/\b(?:thickness|thk|thick|depth)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
+      const titleVal = matchStr(/^(?:part\s*name|title)\s*[:=]\s*(.+)$/im);
+      if (titleVal && !isBlankVal(titleVal)) free.title = titleVal.replace(/\s*\(Not explicitly stated\)/i, '').trim();
+
+      const w = matchNum(/^(?:overall\s*)?(?:width|w)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/im)
+        ?? matchNum(/(?<!slot\s|rib\s|notch\s)\bwidth\s+(?:is\s+)?(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
+      const l = matchNum(/^(?:overall\s*)?(?:length|height|len|h|l)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/im)
+        ?? matchNum(/(?<!slot\s|notch\s|side\s|section\s|bevel\s)\b(?:length|height)\s+(?:is\s+)?(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
+      const od = matchNum(/^(?:overall\s*)?(?:od|outer\s*dia(?:meter)?|diameter)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/im);
+      const bore = matchNum(/^(?:bore|id|inner\s*dia(?:meter)?)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/im);
+      const thk = matchNum(/^(?:overall\s*)?(?:thickness|thk|thick)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/im)
+        ?? matchNum(/\b(?:thickness|thk)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm|in)?\b/i);
       const fillet = matchNum(/\b(?:fillet|radius|r)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
       const chamfer = matchNum(/\b(?:chamfer|edge\s*break)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
       const shell = matchNum(/\b(?:shell|wall)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
       const pn = matchStr(/\b(?:part\s*number|partnumber|part\s*no|pn)\s*(?:is|:|=)?\s*([A-Za-z0-9_\-]+)/i);
-      const mat = matchStr(/\b(?:material|mat)\s*(?:is|:|=)?\s*([A-Za-z0-9\s\-\/]+?)(?=,|\n|$)/i);
+      const mat = matchStr(/^(?:material|mat)\s*(?:is|:|=)?\s*(.+)$/im) || matchStr(/\b(?:material|mat)\s+(?:is|:|=)?\s*([A-Za-z0-9\s\-\/]+?)(?=,|\n|$)/i);
 
       if (w !== undefined) free.width = w;
+      else if (/^(?:overall\s*)?width\s*[:=]\s*missing/im.test(trimmed)) free.width = null;
       if (l !== undefined) free.height = l;
+      else if (/^(?:overall\s*)?height\s*[:=]\s*missing/im.test(trimmed)) free.height = null;
       if (od !== undefined && w === undefined && l === undefined) free.od = od;
       if (bore !== undefined) free.bore = bore;
       if (thk !== undefined) free.thk = thk;
+      else if (/^(?:overall\s*)?thickness\s*[:=]\s*missing/im.test(trimmed)) free.thk = null;
       if (fillet !== undefined) free.fillet = fillet;
       if (chamfer !== undefined) free.chamfer = chamfer;
       if (shell !== undefined) free.shell = shell;
-      if (pn !== undefined) free.partNumber = pn;
-      if (mat !== undefined) free.material = mat;
+      if (pn !== undefined && !isBlankVal(pn)) free.partNumber = pn;
+      if (mat !== undefined && !isBlankVal(mat)) free.material = mat;
 
-      // Counterbore & Hole patterns in free-style text
-      const hasCB = /counter\s*bore|c\s*bore|cbore/i.test(trimmed);
-      const has4Corners = /4\s*corners?/i.test(trimmed);
-      const edgeInset = matchNum(/\b(?:inset|edge(?:\s*typ)?|distance[^\d]{0,20})\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
-      const cbPair = trimmed.match(/\b(\d+(?:\.\d+)?)\s*[*x×]\s*(\d+(?:\.\d+)?)\b/i);
-      const cbUpto = matchNum(/\b(\d+(?:\.\d+)?)\s*mm\s*(?:upto|up\s*to|deep|dp)\b/i);
-      const remDia = matchNum(/\bremaining\s+\d+(?:\.\d+)?\s*mm\s*(?:of|dia)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+      // Counterbore & Hole patterns (skip if "Hole counts: None" is explicitly stated)
+      const noHoles = /\bhole\s*counts?\s*[:=]\s*none\b/i.test(trimmed);
+      if (!noHoles) {
+        const hasCB = /counter\s*bore|c\s*bore|cbore/i.test(trimmed);
+        const has4Corners = /4\s*corners?/i.test(trimmed);
+        const edgeInset = matchNum(/\b(?:inset|edge(?:\s*typ)?|distance[^\d]{0,20})\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+        const cbPair = trimmed.match(/\b(\d+(?:\.\d+)?)\s*[*x×]\s*(\d+(?:\.\d+)?)\b/i);
+        const cbUpto = matchNum(/\b(\d+(?:\.\d+)?)\s*mm\s*(?:upto|up\s*to|deep|dp)\b/i);
+        const remDia = matchNum(/\bremaining\s+\d+(?:\.\d+)?\s*mm\s*(?:of|dia)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
 
-      const holeQty = matchNum(/\b(\d+)\s*(?:x\s*)?(?:[A-Za-z]+\s*){0,3}?(?:holes?|corners?)\b/i);
-      const holeDia = matchNum(/\b(?:holes?|corners?)[^\n]*?(?:dia(?:meter)?|ø|d)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i)
-        || matchNum(/\b(?:dia(?:meter)?|ø)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i);
-      const holePcd = matchNum(/\bpcd\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
+        const holeQty = matchNum(/\b(\d+)\s*(?:x\s*)?(?:[A-Za-z]+\s+){0,3}?holes?\b/i);
+        const holeDia = matchNum(/\bholes?[^\n]*?(?:dia(?:meter)?|ø|d)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i)
+          || matchNum(/\b(?:dia(?:meter)?|ø)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:m{2,3}|cm|in)?\b/i);
+        const holePcd = matchNum(/\bpcd\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
 
-      // Detect split edge distances: e.g. "20mm distance from the edges for 2 holes and 30mm for 2holes"
-      const splitMatches = [...trimmed.matchAll(/(\d+(?:\.\d+)?)\s*mm\b[^.\n]{0,50}?\bfor\s*(\d+)\s*holes?\b/gi)];
+        const splitMatches = [...trimmed.matchAll(/(\d+(?:\.\d+)?)\s*mm\b[^.\n]{0,50}?\bfor\s*(\d+)\s*holes?\b/gi)];
 
-      if (splitMatches.length >= 2) {
-        const sides = ['left', 'right'];
-        free.rectHoles = splitMatches.map((m, i) => ({
-          tag: String.fromCharCode(65 + i),
-          qty: Number(m[2]),
-          dia: holeDia || 10,
-          inset: Number(m[1]),
-          side: sides[i % 2]
-        }));
-      } else if (hasCB && (has4Corners || holeQty === 4)) {
-        free.holeQty = 4;
-        free.holeInset = edgeInset || 25;
-        free.cbDia = cbPair ? Number(cbPair[1]) : (matchNum(/counter\s*bore[^\d]{0,20}(\d+(?:\.\d+)?)/i) || 20);
-        free.cbDepth = cbPair ? Number(cbPair[2]) : (cbUpto || 10);
-        free.holeDia = remDia || holeDia || 10;
-      } else if (holeQty !== undefined) {
-        if (holePcd !== undefined) {
-          free.holes = [{ tag: 'A', qty: holeQty, dia: holeDia || 10, pcd: holePcd, start: 0, step: 360 / holeQty }];
-        } else {
-          free.holeQty = holeQty;
-          free.holeDia = holeDia || 10;
-          free.holeInset = edgeInset || 20;
+        if (splitMatches.length >= 2) {
+          const sides = ['left', 'right'];
+          free.rectHoles = splitMatches.map((m, i) => ({
+            tag: String.fromCharCode(65 + i),
+            qty: Number(m[2]),
+            dia: holeDia || 10,
+            inset: Number(m[1]),
+            side: sides[i % 2]
+          }));
+        } else if (hasCB && (has4Corners || holeQty === 4)) {
+          free.holeQty = 4;
+          free.holeInset = edgeInset || 25;
+          free.cbDia = cbPair ? Number(cbPair[1]) : (matchNum(/counter\s*bore[^\d]{0,20}(\d+(?:\.\d+)?)/i) || 20);
+          free.cbDepth = cbPair ? Number(cbPair[2]) : (cbUpto || 10);
+          free.holeDia = remDia || holeDia || 10;
+        } else if (holeQty !== undefined && holeQty > 0) {
+          if (holePcd !== undefined) {
+            free.holes = [{ tag: 'A', qty: holeQty, dia: holeDia || 10, pcd: holePcd, start: 0, step: 360 / holeQty }];
+          } else {
+            free.holeQty = holeQty;
+            free.holeDia = holeDia || 10;
+            free.holeInset = edgeInset || 20;
+          }
         }
       }
 
@@ -836,6 +848,16 @@ Fillet 5mm and chamfer 0.5mm`
 
       if (/\bstep\s*export|export\s*step\b/i.test(trimmed)) free.exportStep = true;
       if (/\bdxf\b/i.test(trimmed)) free.exportDxf = true;
+
+      // Preserve detailed feature/note lines (V-grooves, slots, bevels, sub-dimensions) into notes[]
+      const noteLines = [];
+      lines.forEach(ln => {
+        const t = ln.trim();
+        if (/^(?:top|middle|bottom|central|side|slots?|v-?grooves?|notes?|dimensions?)/i.test(t) && !/^(?:part\s*name|shape|material|overall|thickness|hole\s*counts?|diameters?|pcds?)/i.test(t)) {
+          if (!/^dimensions?:$/i.test(t) && !/^notes?:$/i.test(t)) noteLines.push(t.replace(/^-\s*/, ''));
+        }
+      });
+      if (noteLines.length > 0) free.notes = noteLines;
 
       const count = Object.keys(free).length;
       if (count > 0) {
