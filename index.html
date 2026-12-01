@@ -1752,6 +1752,16 @@ Fillet 5mm and chamfer 0.5mm`
           }
         }
 
+        // CreateCircle cx, cy, cz, px, py, pz
+        const mCircPt = line.match(/\.CreateCircle\s+(.+)$/i);
+        if (mCircPt) {
+          const a = mCircPt[1].split(',').map(v => evalVbaExpr(v, vars));
+          if (a.length >= 6 && !isNaN(a[0]) && !isNaN(a[1]) && !isNaN(a[3]) && !isNaN(a[4])) {
+            const r = Math.hypot(a[3] - a[0], a[4] - a[1]);
+            if (r > 0) circles.push({ x: a[0], y: a[1], r });
+          }
+        }
+
         // CreateCircleByRadius cx, cy, cz, r
         const mCirc = line.match(/\.CreateCircleByRadius\s+(.+)$/i);
         if (mCirc) {
@@ -2855,7 +2865,7 @@ STRICT SOLIDWORKS VBA API RULES (NEVER VIOLATE):
 2. NEVER hardcode template paths like C:\\ProgramData\\SolidWorks 2023. Always use swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplatePart).
 3. Always set swSketchMgr.AddToDB = True before sketching and False after, AND ALWAYS call swSketchMgr.InsertSketch True to OPEN the sketch and swSketchMgr.InsertSketch True to CLOSE the sketch before FeatureExtrusion2 or FeatureCut4.
 4. CreateLine ALWAYS takes 6 arguments: swSketchMgr.CreateLine x1, y1, 0, x2, y2, 0. NEVER pass 4 arguments.
-5. NEVER draw overlapping or self-intersecting lines on the same sketch! Either trace ONE continuous closed perimeter around all notches/grooves/chamfers, OR extrude the base rectangle first and cut slots/notches/V-grooves in separate FeatureCut4 sketches.
+5. NEVER simplify stepped, L/Z-shaped, or notched profiles from notes into a plain rectangle! Either trace ONE continuous closed perimeter around EVERY step/notch/chamfer/fillet, OR extrude the base block and cut every step/slot/V-groove in separate FeatureCut4 sketches (and never draw overlapping lines). Prefer CreateCircleByRadius cx, cy, 0, r for holes.
 6. Do NOT use invalid FeatureManager.FeatureChamfer 8-arg calls; integrate chamfers/bevels into the 2D sketch perimeter.
 7. Include SelectByID2 / Feature Nothing checks, currentStep tracking, and On Error GoTo ErrHandler.
 Return ONLY raw VBA code with no markdown fences.`;
