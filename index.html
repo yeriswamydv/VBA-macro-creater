@@ -797,6 +797,8 @@ Fillet 5mm and chamfer 0.5mm`
       const chamfer = matchNum(/\b(?:chamfer|edge\s*break)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
       const shell = matchNum(/\b(?:shell|wall)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b/i);
       const pn = matchStr(/\b(?:part\s*number|partnumber|part\s*no|pn)\s*(?:is|:|=)?\s*([A-Za-z0-9_\-]+)/i);
+      const drawnBy = matchStr(/^drawn\s*by\s*[:=]\s*(.+)$/im);
+      const genTol = matchStr(/^(?:general\s*)?tolerances?\s*[:=]\s*(.+)$/im);
       const mat = matchStr(/^(?:material|mat)\s*(?:is|:|=)?\s*(.+)$/im) || matchStr(/\b(?:material|mat)\s+(?:is|:|=)?\s*([A-Za-z0-9\s\-\/]+?)(?=,|\n|$)/i);
 
       if (w !== undefined) free.width = w;
@@ -812,6 +814,8 @@ Fillet 5mm and chamfer 0.5mm`
       if (shell !== undefined) free.shell = shell;
       if (pn !== undefined && !isBlankVal(pn)) free.partNumber = pn;
       if (mat !== undefined && !isBlankVal(mat)) free.material = mat;
+      if (drawnBy !== undefined && !isBlankVal(drawnBy)) free.drawn = drawnBy;
+      if (genTol !== undefined && !isBlankVal(genTol)) free.tolerance = genTol;
 
       // Counterbore & Hole patterns (skip if "Hole counts: None" is explicitly stated)
       const noHoles = /\bhole\s*counts?\s*[:=]\s*none\b/i.test(trimmed);
@@ -1686,6 +1690,8 @@ Fillet 5mm and chamfer 0.5mm`
       const lines = code.split(/\r?\n/);
       const segments = [];
       const circles = [];
+      const slots = [];
+      const extrudeDepths = [];
       let extrudeDepth = NaN;
 
       // Join line continuations (" _")
@@ -1771,11 +1777,24 @@ Fillet 5mm and chamfer 0.5mm`
           }
         }
 
+        // CreateSlot x1, y1, z1, x2, y2, z2, px, py, pz
+        const mSlot = line.match(/\.CreateSlot\s+(.+)$/i);
+        if (mSlot) {
+          const a = mSlot[1].split(',').map(v => evalVbaExpr(v, vars));
+          if (a.length >= 8 && !isNaN(a[0]) && !isNaN(a[1]) && !isNaN(a[3]) && !isNaN(a[4])) {
+            const w = (!isNaN(a[6]) && !isNaN(a[7])) ? Math.hypot(a[6] - a[3], a[7] - a[4]) : 0.005;
+            slots.push({ x1: a[0], y1: a[1], x2: a[3], y2: a[4], r: Math.max(w, 0.002) });
+          }
+        }
+
         // FeatureExtrusion2 depth (6th arg, index 5)
         const mExt = line.match(/\.FeatureExtrusion2\s*\(?(.+?)\)?$/i);
-        if (mExt && isNaN(extrudeDepth)) {
+        if (mExt) {
           const args = mExt[1].split(',').map(a => evalVbaExpr(a, vars));
-          if (args.length >= 6 && !isNaN(args[5]) && args[5] > 0) extrudeDepth = args[5];
+          if (args.length >= 6 && !isNaN(args[5]) && args[5] > 0) {
+            extrudeDepths.push(args[5]);
+            if (isNaN(extrudeDepth)) extrudeDepth = args[5];
+          }
         }
       }
 
@@ -1804,7 +1823,7 @@ Fillet 5mm and chamfer 0.5mm`
       }
 
       if (loops.length === 0) return null;
-      return { loops, circles, depth: !isNaN(extrudeDepth) ? extrudeDepth : 0.02 };
+      return { loops, circles, slots, depth: !isNaN(extrudeDepth) ? extrudeDepth : 0.02, extrudeDepths };
     }
 
     function render3DSolidModel(spec) {
@@ -1838,8 +1857,34 @@ Fillet 5mm and chamfer 0.5mm`
         vbaGeo.circles.forEach(c => {
           shp.holes.push(makeCirclePath((c.x - cx) * SV, (c.y - cy) * SV, Math.max(c.r * SV, 0.008), true));
         });
+        (vbaGeo.slots || []).forEach(sl => {
+          const sx1 = (sl.x1 - cx) * SV, sy1 = (sl.y1 - cy) * SV;
+          const sx2 = (sl.x2 - cx) * SV, sy2 = (sl.y2 - cy) * SV;
+          const sr = Math.max(sl.r * SV, 0.008);
+          const ang = Math.atan2(sy2 - sy1, sx2 - sx1);
+          const nx = -Math.sin(ang) * sr, ny = Math.cos(ang) * sr;
+          const sp = new THREE.Path();
+          sp.moveTo(sx1 + nx, sy1 + ny);
+          sp.lineTo(sx2 + nx, sy2 + ny);
+          sp.absarc(sx2, sy2, sr, ang + Math.PI / 2, ang - Math.PI / 2, true);
+          sp.lineTo(sx1 - nx, sy1 - ny);
+          sp.absarc(sx1, sy1, sr, ang - Math.PI / 2, ang + Math.PI / 2, true);
+          shp.holes.push(sp);
+        });
 
         addExtrudedLayer(shp, TV, -TV / 2, 0x94a3b8);
+        // Render any secondary boss loops (e.g., raised center boss)
+        for (let li = 1; li < vbaGeo.loops.length; li++) {
+          const bLoop = vbaGeo.loops[li];
+          const bShp = new THREE.Shape();
+          bLoop.forEach(([x, y], i) => {
+            const sx = (x - cx) * SV, sy = (y - cy) * SV;
+            if (i === 0) bShp.moveTo(sx, sy); else bShp.lineTo(sx, sy);
+          });
+          bShp.closePath();
+          const bDepth = vbaGeo.extrudeDepths[li] ? Math.max(vbaGeo.extrudeDepths[li] * SV, 0.02) : TV * 0.5;
+          addExtrudedLayer(bShp, bDepth, TV / 2, 0x64748b);
+        }
         schematicDimLabel.textContent = `VBA 3D · ${((maxX - minX) * 1000).toFixed(1)} × ${((maxY - minY) * 1000).toFixed(1)} × ${(vbaGeo.depth * 1000).toFixed(1)} mm`;
         renderThreeScene();
         return true;
@@ -2285,6 +2330,10 @@ Fillet 5mm and chamfer 0.5mm`
       if (/\bcurrentSet\s*=/i.test(code)) issues.push('Typo: currentSet should be currentStep');
       if (/\.CreateCenterLine\b/.test(code)) issues.push('Invalid CreateCenterLine (use CreateCenterline or remove)');
       if (/\.ViewZoomtofit1\b/i.test(code)) issues.push('Invalid ViewZoomtofit1 (should be ViewZoomtofit2)');
+            const mExtLint = code.match(/\.FeatureExtrusion2\s*\(?([^\n]+)\)?/i);
+      if (mExtLint && mExtLint[1].split(',').length < 23 && !mExtLint[1].trim().endsWith('_')) {
+        issues.push('FeatureExtrusion2 may have fewer than 23 arguments');
+      }
             const openCloses = (code.match(/\.InsertSketch\s+True/gi) || []).length;
       if (openCloses % 2 !== 0 && /FeatureExtrusion2|FeatureCut4/i.test(code)) {
         issues.push('Unclosed sketch (odd number of InsertSketch True calls before Extrude/Cut)');
@@ -2866,7 +2915,9 @@ STRICT SOLIDWORKS VBA API RULES (NEVER VIOLATE):
 3. Always set swSketchMgr.AddToDB = True before sketching and False after, AND ALWAYS call swSketchMgr.InsertSketch True to OPEN the sketch and swSketchMgr.InsertSketch True to CLOSE the sketch before FeatureExtrusion2 or FeatureCut4.
 4. CreateLine ALWAYS takes 6 arguments: swSketchMgr.CreateLine x1, y1, 0, x2, y2, 0. NEVER pass 4 arguments.
 5. NEVER simplify stepped, L/Z-shaped, or notched profiles from notes into a plain rectangle! Either trace ONE continuous closed perimeter around EVERY step/notch/chamfer/fillet, OR extrude the base block and cut every step/slot/V-groove in separate FeatureCut4 sketches (and never draw overlapping lines). Prefer CreateCircleByRadius cx, cy, 0, r for holes.
-6. Do NOT use invalid FeatureManager.FeatureChamfer 8-arg calls; integrate chamfers/bevels into the 2D sketch perimeter.
+6. Use CreateArc for EVERY corner fillet/radius listed in notes (never leave sharp corners if a fillet R is specified). Do NOT use invalid FeatureManager.FeatureChamfer 8-arg calls; integrate chamfers/bevels into the 2D sketch perimeter.
+7. FeatureExtrusion2 ALWAYS takes all 23 arguments ending with True, True, True, 0, 0, False.
+8. For multi-view parts, build in proper CAD order: Base Extrude on Front Plane -> Raised Bosses -> Thru Bores & Slots (CreateSlot) -> Side-Plane Pinch Holes/Slots on Top/Right Plane.
 7. Include SelectByID2 / Feature Nothing checks, currentStep tracking, and On Error GoTo ErrHandler.
 Return ONLY raw VBA code with no markdown fences.`;
       const userPrompt = `Design Data:\n${raw}\n\nInstructions: ${instr || 'Create SolidWorks Part with full troubleshooting.'}`;
@@ -3266,14 +3317,16 @@ Output clean Key: Value lines (no JSON, no markdown code blocks) using these exa
 Part Name: <name>
 Shape: <CIRCULAR or RECTANGULAR>
 Material: <material or Not specified>
+Drawn By: <name/initials or Not specified>
+General Tolerance: <tolerance or Not specified>
 Overall Width: <number or Missing>
-Overall Height: <number or Missing — if summing sub-dimensions like 5+1+4, double-check arithmetic carefully>
+Overall Height: <number or Missing — if summing sub-dimensions, double-check arithmetic carefully>
 Overall Thickness: <number or Missing>
 Hole counts: <count or None>
 
-Then list EVERY legible feature one per line, including:
-- ALL circular holes (even if labeled with radius like R10 -> Dia 20, or unlabelled) with their (X, Y) center coordinates from bottom-left
-- ALL outer step/notch dimensions, V-grooves, slots, corner fillets/radii, chamfers, bores, and tolerances.`;
+Then list EVERY legible feature prefixed with "Feature:" (organized by view if multi-view: Main View, Side/Top View, Section A-A/B-B):
+- Use Origin (0,0) at bottom-left. Distinguish hole-centerline dimensions (e.g., 30 to hole center) from outer tab edges.
+- List every step cutout/notch (X and Y ranges), corner fillet/arc (R), V-groove, slot (width x length), boss height, and EVERY circular hole (Dia/R and (X, Y) center).`;
         const vParts = [{ text: visionPrompt }, ...uploadedImages.map(im => ({ inlineData: { mimeType: im.mime, data: im.base64 } }))];
         const freeText = await callGeminiWithFallback(vParts, (msg) => { btn.textContent = msg; }, true);
         textBox.value = freeText.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/i, '').trim();
