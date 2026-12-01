@@ -1730,6 +1730,28 @@ Fillet 5mm and chamfer 0.5mm`
           }
         }
 
+        // CreateArc cx, cy, cz, x1, y1, z1, x2, y2, z2, dir
+        const mArc = line.match(/\.CreateArc\s+(.+)$/i);
+        if (mArc) {
+          const a = mArc[1].split(',').map(v => evalVbaExpr(v, vars));
+          if (a.length >= 10 && !isNaN(a[0]) && !isNaN(a[1]) && !isNaN(a[3]) && !isNaN(a[4]) && !isNaN(a[6]) && !isNaN(a[7])) {
+            const cx = a[0], cy = a[1], r = Math.hypot(a[3] - cx, a[4] - cy);
+            let ang1 = Math.atan2(a[4] - cy, a[3] - cx);
+            let ang2 = Math.atan2(a[7] - cy, a[6] - cx);
+            const ccw = a[9] >= 0;
+            if (ccw && ang2 <= ang1) ang2 += Math.PI * 2;
+            if (!ccw && ang2 >= ang1) ang2 -= Math.PI * 2;
+            const steps = 12;
+            let px = a[3], py = a[4];
+            for (let k = 1; k <= steps; k++) {
+              const ang = ang1 + (k / steps) * (ang2 - ang1);
+              const nx = cx + r * Math.cos(ang), ny = cy + r * Math.sin(ang);
+              segments.push({ x1: px, y1: py, x2: nx, y2: ny });
+              px = nx; py = ny;
+            }
+          }
+        }
+
         // CreateCircleByRadius cx, cy, cz, r
         const mCirc = line.match(/\.CreateCircleByRadius\s+(.+)$/i);
         if (mCirc) {
@@ -2250,7 +2272,10 @@ Fillet 5mm and chamfer 0.5mm`
       if (/FeatureManager\.FeatureChamfer\s+[^\n]+,[^\n]+,[^\n]+,[^\n]+,[^\n]+/i.test(code)) {
         issues.push('Invalid FeatureManager.FeatureChamfer 8-arg call');
       }
-      const openCloses = (code.match(/\.InsertSketch\s+True/gi) || []).length;
+      if (/\bcurrentSet\s*=/i.test(code)) issues.push('Typo: currentSet should be currentStep');
+      if (/\.CreateCenterLine\b/.test(code)) issues.push('Invalid CreateCenterLine (use CreateCenterline or remove)');
+      if (/\.ViewZoomtofit1\b/i.test(code)) issues.push('Invalid ViewZoomtofit1 (should be ViewZoomtofit2)');
+            const openCloses = (code.match(/\.InsertSketch\s+True/gi) || []).length;
       if (openCloses % 2 !== 0 && /FeatureExtrusion2|FeatureCut4/i.test(code)) {
         issues.push('Unclosed sketch (odd number of InsertSketch True calls before Extrude/Cut)');
       }
@@ -2271,7 +2296,10 @@ Fillet 5mm and chamfer 0.5mm`
 
     document.getElementById('autoFixLinterBtn').addEventListener('click', () => {
       let c = state.vbaCode;
-      c = c.replace(/(\.CreateLine\s+)([^,\n]+),\s*([^,\n]+),\s*([^,\n]+),\s*([^,\n]+?)(\s*(?:'|\r?\n|$))/gim, '$1$2, $3, 0, $4, $5, 0$6');
+      c = c.replace(/\bcurrentSet\s*=/gi, 'currentStep =');
+      c = c.replace(/^.*\.CreateCenterLine\b.*\r?\n?/gm, '');
+      c = c.replace(/\.ViewZoomtofit1\b/gi, '.ViewZoomtofit2');
+            c = c.replace(/(\.CreateLine\s+)([^,\n]+),\s*([^,\n]+),\s*([^,\n]+),\s*([^,\n]+?)(\s*(?:'|\r?\n|$))/gim, '$1$2, $3, 0, $4, $5, 0$6');
       c = c.replace(/"C:\\ProgramData\\SolidWorks[^"]*\\Part\.prtdot"/gi, 'swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplatePart)');
       if (((c.match(/\.InsertSketch\s+True/gi) || []).length % 2 !== 0) && /FeatureExtrusion2/i.test(c)) {
         c = c.replace(/(Set\s+swFeat\s*=\s*swFeatMgr\.FeatureExtrusion2)/i, 'swSketchMgr.InsertSketch True\n    $1');
