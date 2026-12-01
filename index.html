@@ -2104,6 +2104,10 @@ Fillet 5mm and chamfer 0.5mm`
       if (/FeatureManager\.FeatureChamfer\s+[^\n]+,[^\n]+,[^\n]+,[^\n]+,[^\n]+/i.test(code)) {
         issues.push('Invalid FeatureManager.FeatureChamfer 8-arg call');
       }
+      const openCloses = (code.match(/\.InsertSketch\s+True/gi) || []).length;
+      if (openCloses % 2 !== 0 && /FeatureExtrusion2|FeatureCut4/i.test(code)) {
+        issues.push('Unclosed sketch (odd number of InsertSketch True calls before Extrude/Cut)');
+      }
       return issues;
     }
 
@@ -2123,6 +2127,9 @@ Fillet 5mm and chamfer 0.5mm`
       let c = state.vbaCode;
       c = c.replace(/(\.CreateLine\s+)([^,\n]+),\s*([^,\n]+),\s*([^,\n]+),\s*([^,\n]+?)(\s*(?:'|\r?\n|$))/gim, '$1$2, $3, 0, $4, $5, 0$6');
       c = c.replace(/"C:\\ProgramData\\SolidWorks[^"]*\\Part\.prtdot"/gi, 'swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplatePart)');
+      if (((c.match(/\.InsertSketch\s+True/gi) || []).length % 2 !== 0) && /FeatureExtrusion2/i.test(c)) {
+        c = c.replace(/(Set\s+swFeat\s*=\s*swFeatMgr\.FeatureExtrusion2)/i, 'swSketchMgr.InsertSketch True\n    $1');
+      }
       state.vbaCode = c;
       vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
       if (typeof runVbaLinter === 'function') runVbaLinter();
@@ -2672,7 +2679,7 @@ Extra user error notes: ${err || 'None'}`;
 STRICT SOLIDWORKS VBA API RULES (NEVER VIOLATE):
 1. Use Option Explicit, Const MM_TO_M As Double = 0.001, and multiply ALL mm dimensions by MM_TO_M.
 2. NEVER hardcode template paths like C:\\ProgramData\\SolidWorks 2023. Always use swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplatePart).
-3. Always set swSketchMgr.AddToDB = True before sketching and False after.
+3. Always set swSketchMgr.AddToDB = True before sketching and False after, AND ALWAYS call swSketchMgr.InsertSketch True to OPEN the sketch and swSketchMgr.InsertSketch True to CLOSE the sketch before FeatureExtrusion2 or FeatureCut4.
 4. CreateLine ALWAYS takes 6 arguments: swSketchMgr.CreateLine x1, y1, 0, x2, y2, 0. NEVER pass 4 arguments.
 5. NEVER draw overlapping or self-intersecting lines on the same sketch! Either trace ONE continuous closed perimeter around all notches/grooves/chamfers, OR extrude the base rectangle first and cut slots/notches/V-grooves in separate FeatureCut4 sketches.
 6. Do NOT use invalid FeatureManager.FeatureChamfer 8-arg calls; integrate chamfers/bevels into the 2D sketch perimeter.
@@ -3079,7 +3086,9 @@ Overall Height: <number or Missing — if summing sub-dimensions like 5+1+4, dou
 Overall Thickness: <number or Missing>
 Hole counts: <count or None>
 
-Then list every legible feature dimension (V-grooves, slots, notches, chamfers, bevels, bores, tolerances) one per line.`;
+Then list EVERY legible feature one per line, including:
+- ALL circular holes (even if labeled with radius like R10 -> Dia 20, or unlabelled) with their (X, Y) center coordinates from bottom-left
+- ALL outer step/notch dimensions, V-grooves, slots, corner fillets/radii, chamfers, bores, and tolerances.`;
         const vParts = [{ text: visionPrompt }, ...uploadedImages.map(im => ({ inlineData: { mimeType: im.mime, data: im.base64 } }))];
         const freeText = await callGeminiWithFallback(vParts, (msg) => { btn.textContent = msg; }, true);
         textBox.value = freeText.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/i, '').trim();
