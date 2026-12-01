@@ -1659,12 +1659,158 @@ Fillet 5mm and chamfer 0.5mm`
       threeGroup.add(line);
     }
 
+    // =========================================================================
+    // VBA-TO-3D GEOMETRY PARSER (RENDERS CUSTOM AI/MANUAL VBA IN 3D PREVIEW)
+    // =========================================================================
+    function evalVbaExpr(expr, vars) {
+      let e = String(expr || '').trim().replace(/#/g, '');
+      if (!e) return NaN;
+      // Replace known variables longest-first
+      const keys = Object.keys(vars).sort((a, b) => b.length - a.length);
+      for (const k of keys) {
+        e = e.replace(new RegExp('\\b' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g'), String(vars[k]));
+      }
+      e = e.replace(/\bCos\s*\(/gi, 'Math.cos(').replace(/\bSin\s*\(/gi, 'Math.sin(').replace(/\bAtn\s*\(/gi, 'Math.atan(');
+      if (!/^[0-9eE.+\-*/()\sMathcosinab.]+$/.test(e)) return NaN;
+      try {
+        const v = Function('"use strict"; return (' + e + ');')();
+        return typeof v === 'number' && isFinite(v) ? v : NaN;
+      } catch (err) {
+        return NaN;
+      }
+    }
+
+    function parseVbaFor3D(code) {
+      if (!code) return null;
+      const vars = { MM_TO_M: 0.001, PI: Math.PI };
+      const lines = code.split(/\r?\n/);
+      const segments = [];
+      const circles = [];
+      let extrudeDepth = NaN;
+
+      // Join line continuations (" _")
+      const joined = [];
+      let buf = '';
+      for (const raw of lines) {
+        const t = raw.split("'")[0].trim();
+        if (!t) continue;
+        if (t.endsWith(' _')) {
+          buf += t.slice(0, -1) + ' ';
+        } else {
+          joined.push(buf + t);
+          buf = '';
+        }
+      }
+
+      for (const line of joined) {
+        // Const / Variable assignment: e.g. x1 = 60 * MM_TO_M : y1 = 0
+        const parts = line.split(':');
+        for (const p of parts) {
+          const mConst = p.trim().match(/^(?:Private\s+|Public\s+)?Const\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:As\s+\w+\s*)?=\s*(.+)$/i);
+          if (mConst) {
+            const val = evalVbaExpr(mConst[2], vars);
+            if (!isNaN(val)) vars[mConst[1]] = val;
+            continue;
+          }
+          const mAssign = p.trim().match(/^(?:Let\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/i);
+          if (mAssign && !/^(?:Set|If|For|Dim|On|Exit|Sub|Function)$/i.test(mAssign[1])) {
+            const val = evalVbaExpr(mAssign[2], vars);
+            if (!isNaN(val)) vars[mAssign[1]] = val;
+          }
+        }
+
+        // CreateLine (6 args or 4 args)
+        const mLine = line.match(/\.CreateLine\s+(.+)$/i);
+        if (mLine) {
+          const args = mLine[1].split(',').map(a => evalVbaExpr(a, vars));
+          if (args.length >= 6 && !isNaN(args[0]) && !isNaN(args[1]) && !isNaN(args[3]) && !isNaN(args[4])) {
+            segments.push({ x1: args[0], y1: args[1], x2: args[3], y2: args[4] });
+          } else if (args.length >= 4 && !isNaN(args[0]) && !isNaN(args[1]) && !isNaN(args[2]) && !isNaN(args[3])) {
+            segments.push({ x1: args[0], y1: args[1], x2: args[2], y2: args[3] });
+          }
+        }
+
+        // CreateCircleByRadius cx, cy, cz, r
+        const mCirc = line.match(/\.CreateCircleByRadius\s+(.+)$/i);
+        if (mCirc) {
+          const args = mCirc[1].split(',').map(a => evalVbaExpr(a, vars));
+          if (args.length >= 4 && !isNaN(args[0]) && !isNaN(args[1]) && !isNaN(args[3]) && args[3] > 0) {
+            circles.push({ x: args[0], y: args[1], r: args[3] });
+          }
+        }
+
+        // FeatureExtrusion2 depth (6th arg, index 5)
+        const mExt = line.match(/\.FeatureExtrusion2\s*\(?(.+?)\)?$/i);
+        if (mExt && isNaN(extrudeDepth)) {
+          const args = mExt[1].split(',').map(a => evalVbaExpr(a, vars));
+          if (args.length >= 6 && !isNaN(args[5]) && args[5] > 0) extrudeDepth = args[5];
+        }
+      }
+
+      if (segments.length < 3) return null;
+
+      // Chain segments into closed polygon(s)
+      const remaining = segments.map(s => ({ ...s }));
+      const loops = [];
+      const eps = 1e-6;
+      const eq = (a, b) => Math.abs(a - b) < eps;
+
+      while (remaining.length > 0) {
+        const first = remaining.shift();
+        const poly = [[first.x1, first.y1], [first.x2, first.y2]];
+        let guard = 0;
+        while (guard++ < 200) {
+          const [cx, cy] = poly[poly.length - 1];
+          if (poly.length >= 3 && eq(cx, poly[0][0]) && eq(cy, poly[0][1])) break;
+          const idx = remaining.findIndex(seg => (eq(seg.x1, cx) && eq(seg.y1, cy)) || (eq(seg.x2, cx) && eq(seg.y2, cy)));
+          if (idx === -1) break;
+          const nxt = remaining.splice(idx, 1)[0];
+          if (eq(nxt.x1, cx) && eq(nxt.y1, cy)) poly.push([nxt.x2, nxt.y2]);
+          else poly.push([nxt.x1, nxt.y1]);
+        }
+        if (poly.length >= 4) loops.push(poly);
+      }
+
+      if (loops.length === 0) return null;
+      return { loops, circles, depth: !isNaN(extrudeDepth) ? extrudeDepth : 0.02 };
+    }
+
     function render3DSolidModel(spec) {
       if (!initThreeIfNeeded()) return false;
       while (threeGroup.children.length > 0) {
         const c = threeGroup.children.pop();
         if (c.geometry) c.geometry.dispose();
         if (c.material) c.material.dispose();
+      }
+
+      // If active VBA script defines a custom CreateLine profile (e.g., L-bracket or V-block from AI Mode / Manual Edit), render that exact VBA geometry!
+      const vbaGeo = (state.mode === 'ai' || /Edit Mode|Upgraded/i.test(scriptMetaLabel.textContent)) ? parseVbaFor3D(state.vbaCode) : null;
+      if (vbaGeo && vbaGeo.loops.length > 0) {
+        const allPts = vbaGeo.loops.flat();
+        const xs = allPts.map(p => p[0]), ys = allPts.map(p => p[1]);
+        const minX = Math.min(...xs), maxX = Math.max(...xs);
+        const minY = Math.min(...ys), maxY = Math.max(...ys);
+        const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+        const span = Math.max(maxX - minX, maxY - minY, vbaGeo.depth, 1e-4);
+        const SV = 1.4 / span;
+        const TV = Math.max(vbaGeo.depth * SV, 0.04);
+
+        const outer = vbaGeo.loops[0];
+        const shp = new THREE.Shape();
+        outer.forEach(([x, y], i) => {
+          const sx = (x - cx) * SV, sy = (y - cy) * SV;
+          if (i === 0) shp.moveTo(sx, sy); else shp.lineTo(sx, sy);
+        });
+        shp.closePath();
+
+        vbaGeo.circles.forEach(c => {
+          shp.holes.push(makeCirclePath((c.x - cx) * SV, (c.y - cy) * SV, Math.max(c.r * SV, 0.008), true));
+        });
+
+        addExtrudedLayer(shp, TV, -TV / 2, 0x94a3b8);
+        schematicDimLabel.textContent = `VBA 3D · ${((maxX - minX) * 1000).toFixed(1)} × ${((maxY - minY) * 1000).toFixed(1)} × ${(vbaGeo.depth * 1000).toFixed(1)} mm`;
+        renderThreeScene();
+        return true;
       }
 
       const maxDim = spec.shape === 'CIRCULAR' ? Math.max(spec.od, spec.thk, 20) : Math.max(spec.width, spec.height, spec.thk, 20);
@@ -2711,6 +2857,7 @@ Return ONLY raw VBA code with no markdown fences.`;
           vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
       if (typeof runVbaLinter === 'function') runVbaLinter();
       document.getElementById('vbaEditTextarea').value = state.vbaCode;
+          if (state.parsed) renderParamsAndSchematic(state.parsed);
           document.querySelector('[data-tab="script"]').click();
           showToast('AI VBA Macro generated');
         }
