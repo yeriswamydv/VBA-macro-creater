@@ -979,7 +979,7 @@ Fillet 5mm and chamfer 0.5mm`
           `    Set swApp = Application.SldWorks`,
           `    Set swModel = swApp.NewDocument(swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplatePart), 0, 0, 0)`,
           `    Set swSketchMgr = swModel.SketchManager: Set swFeatMgr = swModel.FeatureManager`,
-          `    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`,
+          `    bRet = SelectRefPlane(swModel, 2)`,
           `    swSketchMgr.InsertSketch True`,
           `    swSketchMgr.CreateCenterRectangle 0, 0, 0, (${spec.width} / 2#) * MM_TO_M, (${spec.height} / 2#) * MM_TO_M, 0`,
           `    swSketchMgr.InsertSketch True`,
@@ -995,13 +995,13 @@ Fillet 5mm and chamfer 0.5mm`
           `    MsgBox "Failed at: " & currentStep & vbCrLf & Err.Description, vbCritical, "SW MacroForge"`,
           `End Sub`,
           ``,
-          `Private Function GetRefPlaneName(swM As SldWorks.ModelDoc2, idx As Long) As String`,
-          `    Dim f As SldWorks.Feature, cnt As Long: Set f = swM.FirstFeature`,
+          `Private Function SelectRefPlane(swM As SldWorks.ModelDoc2, idx As Long) As Boolean`,
+          `    Dim f As SldWorks.Feature, cnt As Long: swM.ClearSelection2 True: Set f = swM.FirstFeature`,
           `    Do While Not f Is Nothing`,
-          `        If f.GetTypeName2 = "RefPlane" Then cnt = cnt + 1: If cnt = idx Then GetRefPlaneName = f.Name: Exit Function`,
+          `        If f.GetTypeName2 = "RefPlane" Then cnt = cnt + 1: If cnt = idx Then SelectRefPlane = f.Select2(False, 0): Exit Function`,
           `        Set f = f.GetNextFeature`,
           `    Loop`,
-          `    GetRefPlaneName = "Top Plane"`,
+          `    SelectRefPlane = swM.Extension.SelectByID2("Top Plane", "PLANE", 0, 0, 0, False, 0, Nothing, 0)`,
           `End Function`
         ].join('\n');
       }
@@ -1133,8 +1133,8 @@ Fillet 5mm and chamfer 0.5mm`
       // Base geometry
       lines.push(`    ' --- 3. BASE GEOMETRY (${spec.shape}) ---`);
       lines.push(`    currentStep = "Selecting Top Plane for Base Feature"`);
-      lines.push(`    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`);
-      lines.push(`    If Not bRet Then Err.Raise vbObjectError + 103, , "Could not select 'Top Plane'."`);
+      lines.push(`    bRet = SelectRefPlane(swModel, 2)`);
+      lines.push(`    If Not bRet And swModel.SelectionManager.GetSelectedObjectCount2(-1) = 0 Then Err.Raise vbObjectError + 103, , "Could not select 'Top Plane'."`);
       lines.push(`    swSketchMgr.InsertSketch True`);
       lines.push(``);
 
@@ -1161,22 +1161,27 @@ Fillet 5mm and chamfer 0.5mm`
         const p = spec.pockets;
         lines.push(`    ' --- 4. ANNULAR LIGHTENING POCKETS (${p.n}X, Depth ${p.depth} mm, Rib ${p.rib} mm) ---`);
         lines.push(`    currentStep = "Creating Pocket Cut (${p.n}x pockets)"`);
-        lines.push(`    bRet = swModel.Extension.SelectByID2("", "FACE", ${(p.rin + (p.rout - p.rin) / 2).toFixed(1)}${scale}, ${spec.thk.toFixed(2)}${scale}, 0, False, 0, Nothing, 0)`);
-        lines.push(`    If Not bRet Then Err.Raise vbObjectError + 105, , "Could not select top face for pockets."`);
+        lines.push(`    bRet = SelectRefPlane(swModel, 2)`);
+        lines.push(`    If Not bRet And swModel.SelectionManager.GetSelectedObjectCount2(-1) = 0 Then Err.Raise vbObjectError + 105, , "Could not select Top Plane for pockets."`);
+        lines.push(`    swSketchMgr.AddToDB = True`);
         lines.push(`    swSketchMgr.InsertSketch True`);
-        lines.push(`    ' Annular sector sketch: Rin=${p.rin} mm, Rout=${p.rout} mm, Rib=${p.rib} mm`);
-        lines.push(`    Dim rIn As Double, rOut As Double, halfSector As Double`);
+        lines.push(`    ' Annular sector sketch (${p.n}X): Rin=${p.rin} mm, Rout=${p.rout} mm, Rib=${p.rib} mm`);
+        lines.push(`    Dim rIn As Double, rOut As Double, halfSector As Double, cAng As Double`);
         lines.push(`    rIn = ${p.rin.toFixed(2)}${scale}`);
         lines.push(`    rOut = ${p.rout.toFixed(2)}${scale}`);
         lines.push(`    halfSector = (PI / ${p.n}) - ((${p.rib.toFixed(2)}${scale}) / (2# * rIn))`);
-        lines.push(`    swSketchMgr.CreateLine rIn * Cos(-halfSector), rIn * Sin(-halfSector), 0, rOut * Cos(-halfSector), rOut * Sin(-halfSector), 0`);
-        lines.push(`    swSketchMgr.CreateArc 0, 0, 0, rOut * Cos(-halfSector), rOut * Sin(-halfSector), 0, rOut * Cos(halfSector), rOut * Sin(halfSector), 0, 1`);
-        lines.push(`    swSketchMgr.CreateLine rOut * Cos(halfSector), rOut * Sin(halfSector), 0, rIn * Cos(halfSector), rIn * Sin(halfSector), 0`);
-        lines.push(`    swSketchMgr.CreateArc 0, 0, 0, rIn * Cos(halfSector), rIn * Sin(halfSector), 0, rIn * Cos(-halfSector), rIn * Sin(-halfSector), 0, -1`);
+        lines.push(`    For i = 0 To ${p.n - 1}`);
+        lines.push(`        cAng = i * (2# * PI / ${p.n})`);
+        lines.push(`        swSketchMgr.CreateLine rIn * Cos(cAng - halfSector), rIn * Sin(cAng - halfSector), 0, rOut * Cos(cAng - halfSector), rOut * Sin(cAng - halfSector), 0`);
+        lines.push(`        swSketchMgr.CreateArc 0, 0, 0, rOut * Cos(cAng - halfSector), rOut * Sin(cAng - halfSector), 0, rOut * Cos(cAng + halfSector), rOut * Sin(cAng + halfSector), 0, 1`);
+        lines.push(`        swSketchMgr.CreateLine rOut * Cos(cAng + halfSector), rOut * Sin(cAng + halfSector), 0, rIn * Cos(cAng + halfSector), rIn * Sin(cAng + halfSector), 0`);
+        lines.push(`        swSketchMgr.CreateArc 0, 0, 0, rIn * Cos(cAng + halfSector), rIn * Sin(cAng + halfSector), 0, rIn * Cos(cAng - halfSector), rIn * Sin(cAng - halfSector), 0, -1`);
+        lines.push(`    Next i`);
         lines.push(`    swSketchMgr.InsertSketch True`);
+        lines.push(`    swSketchMgr.AddToDB = False`);
         lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(True, False, False, swEndCondBlind, 0, ${p.depth.toFixed(2)}${scale}, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
         lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + 106, , "Pocket cut failed."`);
-        lines.push(`    swFeat.Name = "Pocket_Seed"`);
+        lines.push(`    swFeat.Name = "Lightening_Pockets"`);
         lines.push(``);
       }
 
@@ -1186,8 +1191,8 @@ Fillet 5mm and chamfer 0.5mm`
           const isThru = !h.depth;
           lines.push(`    ' --- HOLE GROUP ${h.tag || (idx + 1)}: ${h.qty}x DIA ${h.dia} ON PCD ${h.pcd} ---`);
           lines.push(`    currentStep = "Creating Hole Group ${h.tag || (idx + 1)}"`);
-          lines.push(`    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`);
-          lines.push(`    If Not bRet Then Err.Raise vbObjectError + ${110 + idx}, , "Plane selection failed for Hole Group ${h.tag || (idx + 1)}."`);
+          lines.push(`    bRet = SelectRefPlane(swModel, 2)`);
+          lines.push(`    If Not bRet And swModel.SelectionManager.GetSelectedObjectCount2(-1) = 0 Then Err.Raise vbObjectError + ${110 + idx}, , "Plane selection failed for Hole Group ${h.tag || (idx + 1)}."`);
           lines.push(`    swSketchMgr.InsertSketch True`);
           lines.push(`    Dim pcdR_${idx} As Double, ang_${idx} As Double`);
           lines.push(`    pcdR_${idx} = (${Number(h.pcd).toFixed(2)} / 2#)${scale}`);
@@ -1223,7 +1228,7 @@ Fillet 5mm and chamfer 0.5mm`
           const side = String(rh.side || 'left').toLowerCase();
           lines.push(`    ' --- RECT HOLE GROUP ${tag}: ${qty}x DIA ${dia} mm (EDGE INSET ${inset} mm, ${side.toUpperCase()}) ---`);
           lines.push(`    currentStep = "Creating Rect Hole Group ${tag}"`);
-          lines.push(`    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`);
+          lines.push(`    bRet = SelectRefPlane(swModel, 2)`);
           lines.push(`    swSketchMgr.AddToDB = True`);
           lines.push(`    swSketchMgr.InsertSketch True`);
           lines.push(`    Dim rx_${idx} As Double, ry_${idx} As Double`);
@@ -1250,7 +1255,7 @@ Fillet 5mm and chamfer 0.5mm`
       } else if (spec.shape === 'RECTANGULAR' && spec.holeQty === 4) {
         lines.push(`    ' --- 4X CORNER THRU HOLES (DIA ${spec.holeDia} mm, INSET ${spec.holeInset} mm) ---`);
         lines.push(`    currentStep = "Creating 4x Corner Thru Holes"`);
-        lines.push(`    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`);
+        lines.push(`    bRet = SelectRefPlane(swModel, 2)`);
         lines.push(`    swSketchMgr.InsertSketch True`);
         lines.push(`    Dim hx As Double, hy As Double`);
         lines.push(`    hx = ((${spec.width} / 2#) - ${spec.holeInset})${scale}`);
@@ -1266,7 +1271,7 @@ Fillet 5mm and chamfer 0.5mm`
         if (spec.cbDia > 0 && spec.cbDepth > 0) {
           lines.push(`    ' --- 4X COUNTERBORE CUTS (CB DIA ${spec.cbDia} mm x ${spec.cbDepth} mm DP) ---`);
           lines.push(`    currentStep = "Creating 4x Counterbore Cuts"`);
-          lines.push(`    bRet = swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)`);
+          lines.push(`    bRet = SelectRefPlane(swModel, 2)`);
           lines.push(`    swSketchMgr.InsertSketch True`);
           lines.push(`    swSketchMgr.CreateCircleByRadius hx, hy, 0, (${spec.cbDia} / 2#)${scale}`);
           lines.push(`    swSketchMgr.CreateCircleByRadius -hx, hy, 0, (${spec.cbDia} / 2#)${scale}`);
@@ -1373,17 +1378,18 @@ Fillet 5mm and chamfer 0.5mm`
       }
       lines.push(`End Sub`);
       lines.push(``);
-      lines.push(`Private Function GetRefPlaneName(swM As SldWorks.ModelDoc2, idx As Long) As String`);
+      lines.push(`Private Function SelectRefPlane(swM As SldWorks.ModelDoc2, idx As Long) As Boolean`);
       lines.push(`    Dim f As SldWorks.Feature, cnt As Long`);
+      lines.push(`    swM.ClearSelection2 True`);
       lines.push(`    Set f = swM.FirstFeature`);
       lines.push(`    Do While Not f Is Nothing`);
       lines.push(`        If f.GetTypeName2 = "RefPlane" Then`);
       lines.push(`            cnt = cnt + 1`);
-      lines.push(`            If cnt = idx Then GetRefPlaneName = f.Name: Exit Function`);
+      lines.push(`            If cnt = idx Then SelectRefPlane = f.Select2(False, 0): Exit Function`);
       lines.push(`        End If`);
       lines.push(`        Set f = f.GetNextFeature`);
       lines.push(`    Loop`);
-      lines.push(`    GetRefPlaneName = "Top Plane"`);
+      lines.push(`    SelectRefPlane = swM.Extension.SelectByID2("Top Plane", "PLANE", 0, 0, 0, False, 0, Nothing, 0)`);
       lines.push(`End Function`);
 
       return lines.join('\n');
@@ -2918,7 +2924,7 @@ STRICT SOLIDWORKS VBA API RULES (NEVER VIOLATE):
 6. Use CreateArc for EVERY corner fillet/radius listed in notes (never leave sharp corners if a fillet R is specified). Do NOT use invalid FeatureManager.FeatureChamfer 8-arg calls; integrate chamfers/bevels into the 2D sketch perimeter.
 7. FeatureExtrusion2 ALWAYS takes all 23 arguments ending with True, True, True, 0, 0, False.
 8. For multi-view parts, build in proper CAD order: Base Extrude on Front Plane -> Raised Bosses -> Thru Bores & Slots (CreateSlot) -> Side-Plane Pinch Holes/Slots on Top/Right Plane.
-7. Include SelectByID2 / Feature Nothing checks, currentStep tracking, and On Error GoTo ErrHandler.
+9. For reference planes, clear selection (swModel.ClearSelection2 True) and select via f.Select2(False, 0) (by RefPlane feature traversal), checking If Not bRet And swModel.SelectionManager.GetSelectedObjectCount2(-1) = 0, plus Feature Nothing checks, currentStep tracking, and On Error GoTo ErrHandler.
 Return ONLY raw VBA code with no markdown fences.`;
       const userPrompt = `Design Data:\n${raw}\n\nInstructions: ${instr || 'Create SolidWorks Part with full troubleshooting.'}`;
 
@@ -3125,15 +3131,16 @@ End Sub`;
       } else {
         // Offline deterministic upgrades
         let upgraded = state.vbaCode;
+        const selectRefPlaneVba = `\n\nPrivate Function SelectRefPlane(swM As SldWorks.ModelDoc2, idx As Long) As Boolean\n    Dim f As SldWorks.Feature, cnt As Long\n    swM.ClearSelection2 True\n    Set f = swM.FirstFeature\n    Do While Not f Is Nothing\n        If f.GetTypeName2 = "RefPlane" Then\n            cnt = cnt + 1\n            If cnt = idx Then SelectRefPlane = f.Select2(False, 0): Exit Function\n        End If\n        Set f = f.GetNextFeature\n    Loop\n    SelectRefPlane = swM.Extension.SelectByID2("Top Plane", "PLANE", 0, 0, 0, False, 0, Nothing, 0)\nEnd Function`;
         if (errLower.includes('plane') || errLower.includes('top plane')) {
-          if (!upgraded.includes('Function GetRefPlaneName')) {
-            upgraded = upgraded.replace('"Top Plane"', 'GetRefPlaneName(swModel, 2)');
-            upgraded += `\n\nPrivate Function GetRefPlaneName(swM As SldWorks.ModelDoc2, idx As Long) As String\n    Dim f As SldWorks.Feature, cnt As Long\n    Set f = swM.FirstFeature\n    Do While Not f Is Nothing\n        If f.GetTypeName2 = "RefPlane" Then\n            cnt = cnt + 1\n            If cnt = idx Then GetRefPlaneName = f.Name: Exit Function\n        End If\n        Set f = f.GetNextFeature\n    Loop\n    GetRefPlaneName = "Top Plane"\nEnd Function`;
-          }
+          upgraded = upgraded.replace(/swModel\.Extension\.SelectByID2\((?:"Top Plane"|GetRefPlaneName\(swModel,\s*2\)),\s*"PLANE"[^\n]+/g, 'SelectRefPlane(swModel, 2)');
+          upgraded = upgraded.replace(/If Not bRet Then Err\.Raise/g, 'If Not bRet And swModel.SelectionManager.GetSelectedObjectCount2(-1) = 0 Then Err.Raise');
+          if (!upgraded.includes('Function SelectRefPlane')) upgraded += selectRefPlaneVba;
         } else if (errLower.includes('template')) {
           upgraded = upgraded.replace(/Set swModel = swApp\.NewDocument\([^)]+\)/, 'Set swModel = swApp.ActiveDoc\n    If swModel Is Nothing Then Set swModel = swApp.NewPart');
         } else if (errLower.includes('face')) {
-          upgraded = upgraded.replace(/swModel\.Extension\.SelectByID2\("", "FACE"[^\n]+/g, 'swModel.Extension.SelectByID2(GetRefPlaneName(swModel, 2), "PLANE", 0, 0, 0, False, 0, Nothing, 0)');
+          upgraded = upgraded.replace(/swModel\.Extension\.SelectByID2\("",\s*"FACE"[^\n]+/g, 'SelectRefPlane(swModel, 2)');
+          if (!upgraded.includes('Function SelectRefPlane')) upgraded += selectRefPlaneVba;
         } else if (errLower.includes('91') || errLower.includes('object variable')) {
           upgraded = upgraded.replace('Set swFeat = swFeatMgr.FeatureExtrusion2', 'swModel.ClearSelection2 True\n    Set swFeat = swFeatMgr.FeatureExtrusion2');
         } else if (state.parsed && (errLower.includes('geometry') || errLower.includes('depth') || errLower.includes('bore') || errLower.includes('thin') || errLower.includes('rib'))) {
