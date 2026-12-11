@@ -1436,6 +1436,7 @@ Then list EVERY legible feature prefixed with "Feature:" (organized by view if m
       document.body.setAttribute('data-theme', t);
       themeSelect.value = t;
       try { localStorage.setItem('sw_macroforge_theme', t); } catch (e) { console.warn('Handled non-fatal error:', e.message || e); }
+      if (typeof applyThreeTheme === 'function') applyThreeTheme(t);
     }
     themeSelect.addEventListener('change', () => applyTheme(themeSelect.value));
     try {
@@ -1516,7 +1517,31 @@ Then list EVERY legible feature prefixed with "Feature:" (organized by view if m
       showToast(`Exported ${pn}_Spec.json`);
     });
 
-    document.getElementById('printSpecBtn').addEventListener('click', () => { window.print(); });
+    document.getElementById('printSpecBtn').addEventListener('click', () => {
+      if (typeof threeRenderer !== 'undefined' && threeRenderer && typeof threeCamera !== 'undefined' && threeCamera) {
+        const wrap = document.getElementById('threePreviewWrap');
+        const pw = Math.min((wrap && wrap.clientWidth) || 640, 640);
+        const ph = 320;
+        threeCamera.aspect = pw / ph;
+        threeCamera.updateProjectionMatrix();
+        threeRenderer.setSize(pw, ph);
+        if (typeof threeDist !== 'undefined') threeDist = 1.25;
+        if (typeof updateThreeCam === 'function') updateThreeCam();
+        if (typeof renderThreeScene === 'function') renderThreeScene();
+      }
+      setTimeout(() => {
+        window.print();
+        if (typeof threeRenderer !== 'undefined' && threeRenderer && typeof threeCamera !== 'undefined' && threeCamera) {
+          const wrap = document.getElementById('threePreviewWrap');
+          if (wrap && wrap.clientWidth) {
+            threeCamera.aspect = wrap.clientWidth / (wrap.clientHeight || 360);
+            threeCamera.updateProjectionMatrix();
+            threeRenderer.setSize(wrap.clientWidth, wrap.clientHeight || 360);
+            if (typeof renderThreeScene === 'function') renderThreeScene();
+          }
+        }
+      }, 60);
+    });
 
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {

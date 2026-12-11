@@ -182,7 +182,8 @@
       if (threeRenderer) return true;
       try {
         threeScene = new THREE.Scene();
-        threeScene.background = new THREE.Color(0x020617);
+        const isLightTheme = (typeof document !== 'undefined' && document.body.getAttribute('data-theme') === 'light');
+        threeScene.background = new THREE.Color(isLightTheme ? 0xe2e8f0 : 0x020617);
         const w = wrap.clientWidth || 560, h = wrap.clientHeight || 360;
         threeCamera = new THREE.PerspectiveCamera(40, w / h, 0.01, 100);
         threeRenderer = new THREE.WebGLRenderer({ antialias: true });
@@ -204,7 +205,7 @@
         threeGroup = new THREE.Group();
         threeScene.add(threeGroup);
         threeScene.add(new THREE.AxesHelper(0.35));
-        window.swThreeGrid = new THREE.GridHelper(2.2, 16, 0x334155, 0x1e293b);
+        window.swThreeGrid = new THREE.GridHelper(2.2, 16, isLightTheme ? 0x94a3b8 : 0x334155, isLightTheme ? 0xcbd5e1 : 0x1e293b);
         window.swThreeGrid.position.y = -0.35;
         threeScene.add(window.swThreeGrid);
 
@@ -667,7 +668,7 @@
         svg += `<line x1="-370" y1="0" x2="370" y2="0" stroke="#334155" stroke-width="1" stroke-dasharray="6 4" />`;
         svg += `<line x1="0" y1="-370" x2="0" y2="370" stroke="#334155" stroke-width="1" stroke-dasharray="6 4" />`;
         schematicSvg.innerHTML = svg;
-      } else {
+      } else if (previewMode !== 'iso') {
         schematicDimLabel.textContent = `${spec.width} × ${spec.height} × ${spec.thk} mm`;
         const maxD = Math.max(spec.width, spec.height, 20);
         const s = 560 / maxD;
@@ -755,4 +756,20 @@
           <span>${f}</span>
         </div>
       `).join('');
+    }
+
+
+    function applyThreeTheme(theme) {
+      if (!threeScene || typeof THREE === 'undefined') return;
+      const isLight = theme === 'light';
+      threeScene.background = new THREE.Color(isLight ? 0xe2e8f0 : 0x020617);
+      if (window.swThreeGrid) {
+        const wasVisible = window.swThreeGrid.visible;
+        threeScene.remove(window.swThreeGrid);
+        window.swThreeGrid = new THREE.GridHelper(2.2, 16, isLight ? 0x94a3b8 : 0x334155, isLight ? 0xcbd5e1 : 0x1e293b);
+        window.swThreeGrid.position.y = -0.002;
+        window.swThreeGrid.visible = wasVisible;
+        threeScene.add(window.swThreeGrid);
+      }
+      renderThreeScene();
     }
