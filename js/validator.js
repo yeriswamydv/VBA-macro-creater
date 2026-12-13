@@ -226,6 +226,15 @@
             badFields.push('pockets.rin');
           }
         }
+        if (spec.shape === 'CIRCULAR' && spec.holes && spec.holes.length > 0) {
+          spec.holes.forEach((h, idx) => {
+            const hr = Number(h.pcd) / 2;
+            const hrad = Number(h.dia) / 2;
+            if (hr + hrad > spec.pockets.rin && hr - hrad < spec.pockets.rout) {
+              warnings.push(`Hole group ${h.tag || idx + 1} (R=${hr.toFixed(1)} mm) overlaps annular pocket band (${spec.pockets.rin}–${spec.pockets.rout} mm). Verify rib alignment.`);
+            }
+          });
+        }
       }
 
       if (spec.cbDepth > 0 && spec.cbDepth >= spec.thk) {
@@ -237,6 +246,9 @@
         return { ok: false, errors, badFields, warnings, checksPassed: [] };
       }
 
+      if (spec.shape === 'RECTANGULAR' && spec.holeQty > 0 && spec.holeInset < 1.5 * spec.holeDia) {
+        warnings.push(`Edge distance (${spec.holeInset} mm) is less than 1.5× hole diameter (${(1.5 * spec.holeDia).toFixed(1)} mm).`);
+      }
       if (!d.partNumber && !d.part_number && !d.pn && !d.partNo) {
         warnings.push('Company Standard: PartNumber is missing (using SW-PART-001).');
       }

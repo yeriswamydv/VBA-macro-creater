@@ -369,14 +369,20 @@
         btn.textContent = 'Connecting to SW...';
         const bridgeBase = ['http:', '', '127.0.0.1:8765'].join('/');
         try {
+          const payload = {
+            ...state.parsed,
+            _generatorVersion: VbaGeneratorModule.VERSION,
+            _fingerprint: VbaGeneratorModule.getFingerprint(state.parsed)
+          };
           const resp = await fetch(`${bridgeBase}/run-spec`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(state.parsed)
+            body: JSON.stringify(payload)
           });
           const res = await resp.json();
           if (res.ok) {
-            showToast(`Built "${res.docTitle}" live in SolidWorks!`);
+            const verMsg = res.verification ? ` · Mass: ${res.verification.massKg} kg (${res.verification.status})` : '';
+            showToast(`Built "${res.docTitle}" live in SW v${VbaGeneratorModule.VERSION}${verMsg}`);
           } else {
             document.getElementById('errorInput').value = `Step: ${res.step || 'Unknown'} | Error: ${res.error}`;
             showToast(`SolidWorks Error at ${res.step}: ${res.error}`);
