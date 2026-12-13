@@ -15,26 +15,6 @@
 
     try {
       const savedKey = sessionStorage.getItem('sw_macroforge_key');
-      const tokEl = document.getElementById('bridgeTokenInput');
-      if (tokEl) {
-        try {
-          const savedTok = sessionStorage.getItem('sw_macroforge_bridge_token');
-          if (savedTok) tokEl.value = savedTok;
-          tokEl.addEventListener('input', () => {
-            try {
-              const v = tokEl.value.trim();
-              if (v) sessionStorage.setItem('sw_macroforge_bridge_token', v);
-              else sessionStorage.removeItem('sw_macroforge_bridge_token');
-            } catch (_) {}
-          });
-          window.addEventListener('pagehide', () => {
-            try { sessionStorage.removeItem('sw_macroforge_bridge_token'); } catch (_) {}
-          });
-          window.addEventListener('beforeunload', () => {
-            try { sessionStorage.removeItem('sw_macroforge_bridge_token'); } catch (_) {}
-          });
-        } catch (_) {}
-      }
       const savedModel = localStorage.getItem('sw_macroforge_model');
       if (savedModel) state.geminiModel = savedModel;
       if (savedKey) state.apiKey = savedKey;
@@ -170,7 +150,7 @@
         try {
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanM)}:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-MacroForge-Token': (document.getElementById('bridgeTokenInput')?.value || '').trim() },
+            headers: { 'Content-Type': 'application/json' },
             signal: controller.signal,
             body: JSON.stringify({ contents: [{ parts }] })
           });
@@ -254,9 +234,6 @@
     }
 
     // Download .bas
-    // =========================================================================
-    // LOCAL SOLIDWORKS BRIDGE (RUN LIVE IN SOLIDWORKS)
-    // =========================================================================
     // 3D Display Mode & Section Cutaway listeners
     function setThreeDisplay(mode) {
       threeDisplayMode = mode;
@@ -343,80 +320,6 @@
       document.getElementById('sectionCutVal').textContent = sectionCutPct >= 100 ? 'Off' : `${sectionCutPct}%`;
       sectionClipPlane.constant = ((sectionCutPct - 50) / 50) * 0.85;
       if (state.parsed) render3DSolidModel(state.parsed);
-    });
-
-    // Two-Way SolidWorks Sync: Read Active SW Model
-    document.getElementById('readActiveSwBtn').addEventListener('click', async () => {
-      const host = window.location.hostname;
-      if (host && host !== 'localhost' && host !== '127.0.0.1' && !host.endsWith('github.io')) {
-        showToast('Open your GitHub Pages link or local index.html with start_bridge.bat running.');
-        return;
-      }
-      const btn = document.getElementById('readActiveSwBtn');
-      btn.disabled = true;
-      btn.textContent = 'Reading SW...';
-      const bridgeBase = ['http:', '', '127.0.0.1:8765'].join('/');
-      try {
-        const bTok = (document.getElementById('bridgeTokenInput')?.value || '').trim();
-        const resp = await fetch(`${bridgeBase}/read-active`, { headers: { 'X-MacroForge-Token': bTok } });
-        const res = await resp.json();
-        if (!res.ok) throw new Error(res.error || 'Failed to read SolidWorks model');
-        let obj = {};
-        try { obj = JSON.parse(designInput.value); } catch (e) { console.warn('Handled non-fatal error:', e.message || e); }
-        obj.partNumber = res.partNumber || obj.partNumber;
-        obj.rev = res.rev || obj.rev;
-        obj.title = res.title || obj.title;
-        if (res.material) obj.material = res.material;
-        designInput.value = JSON.stringify(obj, null, 2);
-        refreshAll();
-        showToast(`Synced "${res.docTitle}"${res.massKg ? ' · SW Mass: ' + res.massKg + ' kg' : ''}`);
-      } catch (err) {
-        showToast('Read SW Error: ' + err.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Read Active SW';
-      }
-    });
-
-    document.getElementById('runLiveSwBtn').addEventListener('click', async () => {
-      if (!state.parsed) {
-        showToast('Parse valid design data first');
-        return;
-      }
-      const btn = document.getElementById('runLiveSwBtn');
-      const host = window.location.hostname;
-      if (!host || host === 'localhost' || host === '127.0.0.1' || host.endsWith('github.io')) {
-        btn.disabled = true;
-        btn.textContent = 'Connecting to SW...';
-        const bridgeBase = ['http:', '', '127.0.0.1:8765'].join('/');
-        try {
-          const payload = {
-            ...state.parsed,
-            _generatorVersion: VbaGeneratorModule.VERSION,
-            _fingerprint: VbaGeneratorModule.getFingerprint(state.parsed)
-          };
-          const resp = await fetch(`${bridgeBase}/run-spec`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-MacroForge-Token': (document.getElementById('bridgeTokenInput')?.value || '').trim() },
-            body: JSON.stringify(payload)
-          });
-          const res = await resp.json();
-          if (res.ok) {
-            const verMsg = res.verification ? ` · Mass: ${res.verification.massKg} kg (${res.verification.status})` : '';
-            showToast(`Built "${res.docTitle}" live in SW v${VbaGeneratorModule.VERSION}${verMsg}`);
-          } else {
-            document.getElementById('errorInput').value = `Step: ${res.step || 'Unknown'} | Error: ${res.error}`;
-            showToast(`SolidWorks Error at ${res.step}: ${res.error}`);
-          }
-        } catch (err) {
-          showToast('Local Bridge not detected. Start start_bridge.bat on your PC first.');
-        } finally {
-          btn.disabled = false;
-          btn.textContent = 'Run Live in SW';
-        }
-      } else {
-        showToast('Open your GitHub Pages link (or local index.html) with start_bridge.bat running on Windows to execute live in SolidWorks.');
-      }
     });
 
     document.getElementById('downloadBasBtn').addEventListener('click', () => {

@@ -147,7 +147,7 @@ const tests = [
       const fp2 = VbaGeneratorModule.getFingerprint(v.spec);
       assert.strictEqual(fp1, fp2);
       const code = VbaGeneratorModule.generate(v.spec, { macroType: 'part', useErr: true, useProps: true, useConvert: true, checksPassed: v.checksPassed });
-      assert.ok(code.includes('SW MacroForge v2.3.0'));
+      assert.ok(code.includes('SW MacroForge v2.4.0'));
       assert.ok(code.includes('GetPartBox(True)'));
       assert.ok(code.includes('CreateMassProperty2()'));
       assert.ok(code.includes('Expected '));

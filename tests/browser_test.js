@@ -96,7 +96,8 @@ function startServer() {
       const imgWrapVisible = document.getElementById('imgPreviewWrap')?.offsetParent !== null;
       const linterVisible = document.getElementById('vbaLinterBar')?.offsetParent !== null;
       const overflow1366 = document.documentElement.scrollWidth > window.innerWidth;
-      return { lines, checks, statusText, imgWrapVisible, linterVisible, overflow1366, sw: document.documentElement.scrollWidth, iw: window.innerWidth };
+      const bridgeGone = !document.getElementById('runLiveSwBtn') && !document.getElementById('readActiveSwBtn') && !document.getElementById('bridgeTokenInput');
+      return { lines, checks, statusText, imgWrapVisible, linterVisible, overflow1366, bridgeGone, sw: document.documentElement.scrollWidth, iw: window.innerWidth };
     });
 
     assert.ok(initialState.lines > 100, `Expected > 100 VBA lines on first load, got ${initialState.lines}`);
@@ -105,6 +106,7 @@ function startServer() {
     assert.strictEqual(initialState.imgWrapVisible, false, 'imgPreviewWrap should be hidden on initial load');
     assert.strictEqual(initialState.linterVisible, false, 'vbaLinterBar should be hidden on initial load');
     assert.strictEqual(initialState.overflow1366, false, `Horizontal overflow at 1366px: scrollWidth=${initialState.sw} > innerWidth=${initialState.iw}`);
+    assert.strictEqual(initialState.bridgeGone, true, 'Removed bridge buttons or token input still present in DOM');
     console.log(`PASS: 1366px first load (${initialState.lines} VBA lines, "${initialState.checks}", badge="${initialState.statusText}")`);
 
     // 3. Click Generate for each preset and verify Checks line updates cleanly

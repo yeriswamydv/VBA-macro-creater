@@ -3,7 +3,7 @@
 // =========================================================================
     // MODULE 3: MODULAR VBA GENERATOR (PER-FEATURE FUNCTIONS)
     // =========================================================================
-    const MACROFORGE_VERSION = '2.3.0';
+    const MACROFORGE_VERSION = '2.4.0';
 
     function computeSpecFingerprint(spec) {
       const s = JSON.stringify({

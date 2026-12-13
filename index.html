@@ -141,10 +141,11 @@
         <button id="closeHowToBtn" type="button" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
       </div>
       <ol class="list-decimal list-inside space-y-2 text-xs text-slate-300 leading-relaxed">
-        <li>Click <strong>Copy</strong> (top-right of the VBA Script box) or <strong>Download .bas</strong>.</li>
-        <li>In SolidWorks, go to <strong>Tools &rarr; Macro &rarr; New...</strong> (save as <code class="text-cyan-300">.swp</code>) to open the VBA Editor.</li>
-        <li>Select all default code (<code class="text-cyan-300">Ctrl+A</code>), paste your macro (<code class="text-cyan-300">Ctrl+V</code>), and press <strong>F5</strong> to run.</li>
-        <li>If SolidWorks stops with a message, copy the popup or take a screenshot and drop it into <strong>2. Troubleshoot &amp; Upgrade Macro</strong>.</li>
+        <li>Click <strong>Copy</strong> (or <strong>Download .bas</strong>) in the VBA Script panel.</li>
+        <li>In SolidWorks, go to <strong>Tools &rarr; Macro &rarr; New...</strong> and save a new <code class="text-cyan-300">.swp</code> macro to open the VBA Editor.</li>
+        <li>Either paste the copied code (<code class="text-cyan-300">Ctrl+A</code>, <code class="text-cyan-300">Ctrl+V</code>) or import the <code class="text-cyan-300">.bas</code> file (<code class="text-cyan-300">File &rarr; Import File...</code>), then press <strong>F5</strong> to run.</li>
+        <li>Review the post-build verification pop-up (envelope, mass, hole features, cut count, and material).</li>
+        <li>If SolidWorks stops with a message, paste the error or upload a screenshot into <strong>4. Troubleshoot &amp; Upgrade Macro</strong>.</li>
       </ol>
       <div class="pt-2 flex justify-end">
         <button id="okHowToBtn" type="button" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-500 text-white">Got it</button>
@@ -340,10 +341,6 @@
               <label for="optExportPath" class="block text-[11px] font-medium text-slate-400 mb-1">Export Folder Path (for STEP / DXF / PDF)</label>
               <input id="optExportPath" type="text" value="C:\Temp\" class="mono w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500" />
             </div>
-            <div>
-              <label for="bridgeTokenInput" class="block text-[11px] font-medium text-slate-400 mb-1">Local Bridge Token (printed by start_bridge.bat)</label>
-              <input id="bridgeTokenInput" type="text" value="" placeholder="Paste token printed by start_bridge.bat" class="mono w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500" />
-            </div>
             <div class="pt-1 border-t border-slate-800 flex items-center justify-between">
               <span class="text-[11px] text-slate-400">Built-in Parser &amp; Generator Regression Tests</span>
               <button id="runSelfTestsBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Run Self-Tests</button>
@@ -489,10 +486,8 @@
             </button>
           </div>
           <div class="pb-2 flex flex-wrap items-center gap-1.5">
-            <button id="readActiveSwBtn" type="button" title="Requires optional local Windows bridge running on localhost" class="px-2 py-1 text-[11px] font-medium rounded-md bg-slate-800/70 hover:bg-slate-700 text-slate-400 border border-slate-700/80 transition">Read Active SW <span class="text-[9px] text-slate-500">(Local Bridge)</span></button>
-            <button id="runLiveSwBtn" type="button" title="Requires optional local Windows bridge running on localhost" class="px-2 py-1 text-[11px] font-medium rounded-md bg-slate-800/70 hover:bg-slate-700 text-slate-400 border border-slate-700/80 transition">Run Live in SW <span class="text-[9px] text-slate-500">(Local Bridge)</span></button>
-            <button id="howToRunBtn" type="button" class="px-2 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">How to Run</button>
-            <button id="downloadBasBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1 transition">
+            <button id="howToRunBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">How to Run</button>
+            <button id="downloadBasBtn" type="button" class="px-3 py-1 text-[11px] font-semibold rounded-md bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-1 shadow-sm transition">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
               </svg>
@@ -526,7 +521,7 @@
           </div>
 
           <div id="trustNoticeBar" class="px-4 py-1.5 bg-slate-900/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-200/90">
-            <span>&#9888; Review and test generated VBA in a non-production SolidWorks part before use.</span>
+            <span>&#9888; The generated macro should be tested in a non-production SolidWorks part before use.</span>
             <span id="auditSummaryLabel" class="text-[10px] text-slate-400 font-mono">Checks: pending</span>
           </div>
           <div id="vbaLinterBar" class="hidden px-4 py-1.5 bg-amber-500/10 border-b border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-[11px]">

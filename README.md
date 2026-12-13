@@ -1,6 +1,13 @@
-# SW MacroForge v2.3.0
+# SW MacroForge v2.4.0
 
-100% offline-ready SolidWorks VBA macro generator with 2D/3D preview, strict geometry validation, and optional local SolidWorks COM bridge.
+100% offline-ready SolidWorks VBA macro generator with 2D/3D preview and strict geometry validation.
+
+## How to Run in SolidWorks
+1. Click **Copy** (or **Download .bas**) in the VBA Script panel.
+2. In SolidWorks, go to **Tools -> Macro -> New...** and save a new `.swp` macro to open the VBA Editor.
+3. Either paste the copied code (`Ctrl+A`, `Ctrl+V`) or import the `.bas` file (**File -> Import File...**), then press **F5** to run.
+
+> The generated macro should be tested in a non-production SolidWorks part before use.
 
 ## Tests
 
