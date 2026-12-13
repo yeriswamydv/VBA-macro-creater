@@ -3,7 +3,7 @@
 // =========================================================================
     // MODULE 3: MODULAR VBA GENERATOR (PER-FEATURE FUNCTIONS)
     // =========================================================================
-    const MACROFORGE_VERSION = '2.2.0';
+    const MACROFORGE_VERSION = '2.3.0';
 
     function computeSpecFingerprint(spec) {
       const s = JSON.stringify({
@@ -17,6 +17,42 @@
         h = Math.imul(h, 16777619);
       }
       return (h >>> 0).toString(16).toUpperCase().padStart(8, '0');
+    }
+
+    function computeExpectedMassKg(spec) {
+      const density = Number(spec.density || 2.7);
+      let volMm3 = 0;
+      if (spec.shape === 'CIRCULAR') {
+        volMm3 = Math.PI * (Math.pow(spec.od / 2, 2) - Math.pow((spec.bore || 0) / 2, 2)) * spec.thk;
+      } else {
+        volMm3 = spec.width * spec.height * spec.thk;
+      }
+      if (spec.pockets && spec.pockets.n > 0) {
+        const p = spec.pockets;
+        const halfSec = (Math.PI / p.n) - (p.rib / (2 * p.rin));
+        if (halfSec > 0) {
+          volMm3 -= p.n * halfSec * (Math.pow(p.rout, 2) - Math.pow(p.rin, 2)) * p.depth;
+        }
+      }
+      if (spec.holes && spec.holes.length > 0) {
+        spec.holes.forEach(h => {
+          const qty = Array.isArray(h.angles) ? h.angles.length : Number(h.qty || 0);
+          const dep = Number(h.depth || spec.thk);
+          volMm3 -= qty * Math.PI * Math.pow(Number(h.dia) / 2, 2) * dep;
+        });
+      }
+      if (spec.shape === 'RECTANGULAR' && spec.holeQty > 0) {
+        volMm3 -= spec.holeQty * Math.PI * Math.pow(spec.holeDia / 2, 2) * spec.thk;
+        if (spec.cbDia > 0 && spec.cbDepth > 0) {
+          volMm3 -= spec.holeQty * Math.PI * (Math.pow(spec.cbDia / 2, 2) - Math.pow(spec.holeDia / 2, 2)) * spec.cbDepth;
+        }
+      }
+      if (spec.shape === 'RECTANGULAR' && spec.rectHoles && spec.rectHoles.length > 0) {
+        spec.rectHoles.forEach(rh => {
+          volMm3 -= Number(rh.qty || 2) * Math.PI * Math.pow(Number(rh.dia || 10) / 2, 2) * spec.thk;
+        });
+      }
+      return Math.max(0.01, volMm3 * density * 1e-6);
     }
 
     function mapSwMaterial(mat) {
@@ -33,6 +69,7 @@
     const VbaGeneratorModule = {
       VERSION: MACROFORGE_VERSION,
       getFingerprint: computeSpecFingerprint,
+      getExpectedMassKg: computeExpectedMassKg,
       getDefaultOpts() {
         const getEl = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
         return {
@@ -98,7 +135,7 @@
         lines.push(`    prevDimPrompt = swApp.GetUserPreferenceToggle(swUserPreferenceToggle_e.swInputDimValOnCreate)`);
         lines.push(`    swApp.SetUserPreferenceToggle swUserPreferenceToggle_e.swInputDimValOnCreate, False`);
         lines.push(``);
-        lines.push(`    ' --- 1B. EQUATIONS MANAGER (PARAMETRIC GLOBAL VARIABLES) ---`);
+        lines.push(`    ' --- 1B. EQUATIONS MANAGER (REFERENCE VALUES) ---`);
         lines.push(`    currentStep = "Setting Equations Manager"`);
         lines.push(`    Dim swEqMgr As SldWorks.EquationMgr`);
         lines.push(`    Set swEqMgr = swModel.GetEquationMgr`);
@@ -134,12 +171,16 @@
         lines.push(`    swCustProp.Add3 "GeneratorVersion", swCustomInfoText, "${MACROFORGE_VERSION}", swCustomPropertyReplaceValue`);
         lines.push(`    swCustProp.Add3 "SpecFingerprint", swCustomInfoText, "${computeSpecFingerprint(spec)}", swCustomPropertyReplaceValue`);
         lines.push(``);
-        lines.push(`    ' --- 2B. MATERIAL ASSIGNMENT ---`);
+        lines.push(`    ' --- 2B. MATERIAL ASSIGNMENT (WITH FALLBACK) ---`);
         lines.push(`    currentStep = "Assigning Material (${spec.material})"`);
-        lines.push(`    Dim swPartDoc As SldWorks.PartDoc`);
+        lines.push(`    Dim swPartDoc As SldWorks.PartDoc, matDb As String, matAssigned As Boolean`);
         lines.push(`    Set swPartDoc = swModel`);
         lines.push(`    On Error Resume Next`);
         lines.push(`    swPartDoc.SetMaterialPropertyName2 "Default", "SolidWorks Materials", "${mapSwMaterial(spec.material)}"`);
+        lines.push(`    If swPartDoc.GetMaterialPropertyName2("Default", matDb) = "" Then`);
+        lines.push(`        swPartDoc.SetMaterialPropertyName2 "Default", "SOLIDWORKS Materials.sldmat", "${mapSwMaterial(spec.material)}"`);
+        lines.push(`    End If`);
+        lines.push(`    matAssigned = (swPartDoc.GetMaterialPropertyName2("Default", matDb) <> "")`);
         lines.push(`    On Error GoTo ${opts.useErr ? 'ErrHandler' : '0'}`);
         lines.push(``);
         return lines;
@@ -157,15 +198,25 @@
         ];
         if (spec.shape === 'CIRCULAR') {
           lines.push(`    currentStep = "Sketching OD (${spec.od} mm) & Bore (${spec.bore} mm)"`);
-          lines.push(`    swSketchMgr.CreateCircleByRadius 0, 0, 0, (${spec.od.toFixed(2)} / 2#)${scale}`);
+          lines.push(`    Dim segOD As SldWorks.SketchSegment, segBore As SldWorks.SketchSegment`);
+          lines.push(`    Set segOD = swSketchMgr.CreateCircleByRadius(0, 0, 0, (${spec.od.toFixed(2)} / 2#)${scale})`);
           if (spec.bore > 0) {
-            lines.push(`    swSketchMgr.CreateCircleByRadius 0, 0, 0, (${spec.bore.toFixed(2)} / 2#)${scale}`);
+            lines.push(`    Set segBore = swSketchMgr.CreateCircleByRadius(0, 0, 0, (${spec.bore.toFixed(2)} / 2#)${scale})`);
           }
+          lines.push(`    swSketchMgr.AddToDB = False`);
+          lines.push(`    swModel.ClearSelection2 True`);
+          lines.push(`    If Not segOD Is Nothing Then segOD.Select4 False, Nothing`);
+          lines.push(`    If Not segBore Is Nothing Then segBore.Select4 True, Nothing`);
+          lines.push(`    swModel.SketchAddConstraints "sgFIXED"`);
+          lines.push(`    swModel.ClearSelection2 True`);
         } else {
           lines.push(`    currentStep = "Sketching Rectangle (${spec.width} x ${spec.height} mm)"`);
           lines.push(`    swSketchMgr.CreateCenterRectangle 0, 0, 0, (${spec.width.toFixed(2)} / 2#)${scale}, (${spec.height.toFixed(2)} / 2#)${scale}, 0`);
+          lines.push(`    swSketchMgr.AddToDB = False`);
+          lines.push(`    swModel.Extension.SelectAll`);
+          lines.push(`    swModel.SketchAddConstraints "sgFIXED"`);
+          lines.push(`    swModel.ClearSelection2 True`);
         }
-        lines.push(`    swModel.SketchAddConstraints "sgFIXED"`);
         lines.push(`    swSketchMgr.InsertSketch True`);
         lines.push(`    swSketchMgr.AddToDB = False`);
         lines.push(`    Dim skBase As SldWorks.Feature: Set skBase = swModel.FeatureByPositionReverse(0)`);
@@ -280,6 +331,7 @@
             lines.push(`    swSketchMgr.AddToDB = False`);
             lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(False, False, False, swEndCondThroughAll, swEndCondThroughAll, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
             lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + ${130 + idx}, , "Rect Hole Group ${tag} cut failed."`);
+            lines.push(`    swFeat.Name = "Holes_${tag}"`);
             lines.push(``);
           });
         } else if (spec.shape === 'RECTANGULAR' && spec.holeQty === 4) {
@@ -392,7 +444,44 @@
         lines.push(`    chkReport = chkReport & "Envelope X: " & Format(bx, "0.0") & " mm (Expected ${expX} mm) -> " & IIf(Abs(bx - ${expX}) < 1#, "PASS", "FAIL") & vbCrLf`);
         lines.push(`    chkReport = chkReport & "Envelope Y: " & Format(by, "0.0") & " mm (Expected ${expY} mm) -> " & IIf(Abs(by - ${expY}) < 1#, "PASS", "FAIL") & vbCrLf`);
         lines.push(`    chkReport = chkReport & "Thickness Z: " & Format(bz, "0.0") & " mm (Expected ${spec.thk} mm) -> " & IIf(Abs(bz - ${spec.thk}) < 0.5, "PASS", "FAIL") & vbCrLf`);
-        lines.push(`    chkReport = chkReport & "SW Mass: " & Format(swMass, "0.00") & " kg"`);
+        const expMass = computeExpectedMassKg(spec);
+        const massTol = Math.max(0.05, expMass * 0.01);
+        const expectedHoleFeats = [];
+        if (spec.holes && spec.holes.length > 0) {
+          spec.holes.forEach((h, idx) => expectedHoleFeats.push(`Holes_${h.tag || (idx + 1)}`));
+        } else if (spec.shape === 'RECTANGULAR' && spec.rectHoles && spec.rectHoles.length > 0) {
+          spec.rectHoles.forEach((rh, idx) => expectedHoleFeats.push(`Holes_${rh.tag || String.fromCharCode(65 + idx)}`));
+        } else if (spec.shape === 'RECTANGULAR' && spec.holeQty === 4) {
+          expectedHoleFeats.push('Corner_Holes');
+          if (spec.cbDia > 0 && spec.cbDepth > 0) expectedHoleFeats.push('Counterbore_Cuts');
+        }
+        const expectedCutFeats = expectedHoleFeats.length + (spec.pockets && spec.pockets.n ? 1 : 0);
+        lines.push(`    Dim massStatus As String`);
+        lines.push(`    If Abs(swMass - ${expMass.toFixed(2)}) <= ${massTol.toFixed(2)} Then`);
+        lines.push(`        massStatus = "PASS"`);
+        lines.push(`    ElseIf Not matAssigned Then`);
+        lines.push(`        massStatus = "WARN (check material)"`);
+        lines.push(`    Else`);
+        lines.push(`        massStatus = "FAIL (check geometry or material)"`);
+        lines.push(`    End If`);
+        lines.push(`    chkReport = chkReport & "Mass: " & Format(swMass, "0.00") & " kg (Expected ${expMass.toFixed(2)} kg, +/-1%) -> " & massStatus & vbCrLf`);
+        lines.push(`    Dim cutFeatCount As Long, fWalk As SldWorks.Feature`);
+        lines.push(`    Set fWalk = swModel.FirstFeature`);
+        lines.push(`    Do While Not fWalk Is Nothing`);
+        lines.push(`        If InStr(1, fWalk.GetTypeName2, "Cut", vbTextCompare) > 0 Or fWalk.GetTypeName2 = "ICE" Then cutFeatCount = cutFeatCount + 1`);
+        lines.push(`        Set fWalk = fWalk.GetNextFeature`);
+        lines.push(`    Loop`);
+        if (expectedHoleFeats.length > 0) {
+          lines.push(`    Dim hNames As Variant, hFound As Long, hf As SldWorks.Feature, hIdx As Long`);
+          lines.push(`    hNames = Array(${expectedHoleFeats.map(n => `"${n}"`).join(', ')})`);
+          lines.push(`    For hIdx = LBound(hNames) To UBound(hNames)`);
+          lines.push(`        Set hf = swModel.FeatureByName(CStr(hNames(hIdx)))`);
+          lines.push(`        If Not hf Is Nothing Then hFound = hFound + 1`);
+          lines.push(`    Next hIdx`);
+          lines.push(`    chkReport = chkReport & "Hole Features: " & hFound & "/${expectedHoleFeats.length} -> " & IIf(hFound = ${expectedHoleFeats.length}, "PASS", "FAIL") & vbCrLf`);
+        }
+        lines.push(`    chkReport = chkReport & "Cut Feature Count: " & cutFeatCount & " (Expected >= ${expectedCutFeats}) -> " & IIf(cutFeatCount >= ${expectedCutFeats}, "PASS", "FAIL") & vbCrLf`);
+        lines.push(`    chkReport = chkReport & "Material: " & IIf(matAssigned, "PASS", "WARN (not assigned)")`);
         lines.push(`    MsgBox chkReport, vbInformation, "SW MacroForge v${MACROFORGE_VERSION}"`);
         lines.push(`    Exit Sub`);
         lines.push(``);

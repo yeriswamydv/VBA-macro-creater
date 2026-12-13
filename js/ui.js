@@ -15,6 +15,26 @@
 
     try {
       const savedKey = sessionStorage.getItem('sw_macroforge_key');
+      const tokEl = document.getElementById('bridgeTokenInput');
+      if (tokEl) {
+        try {
+          const savedTok = sessionStorage.getItem('sw_macroforge_bridge_token');
+          if (savedTok) tokEl.value = savedTok;
+          tokEl.addEventListener('input', () => {
+            try {
+              const v = tokEl.value.trim();
+              if (v) sessionStorage.setItem('sw_macroforge_bridge_token', v);
+              else sessionStorage.removeItem('sw_macroforge_bridge_token');
+            } catch (_) {}
+          });
+          window.addEventListener('pagehide', () => {
+            try { sessionStorage.removeItem('sw_macroforge_bridge_token'); } catch (_) {}
+          });
+          window.addEventListener('beforeunload', () => {
+            try { sessionStorage.removeItem('sw_macroforge_bridge_token'); } catch (_) {}
+          });
+        } catch (_) {}
+      }
       const savedModel = localStorage.getItem('sw_macroforge_model');
       if (savedModel) state.geminiModel = savedModel;
       if (savedKey) state.apiKey = savedKey;
@@ -150,7 +170,7 @@
         try {
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanM)}:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-MacroForge-Token': (document.getElementById('bridgeTokenInput')?.value || '').trim() },
             signal: controller.signal,
             body: JSON.stringify({ contents: [{ parts }] })
           });
@@ -337,7 +357,8 @@
       btn.textContent = 'Reading SW...';
       const bridgeBase = ['http:', '', '127.0.0.1:8765'].join('/');
       try {
-        const resp = await fetch(`${bridgeBase}/read-active`);
+        const bTok = (document.getElementById('bridgeTokenInput')?.value || '').trim();
+        const resp = await fetch(`${bridgeBase}/read-active`, { headers: { 'X-MacroForge-Token': bTok } });
         const res = await resp.json();
         if (!res.ok) throw new Error(res.error || 'Failed to read SolidWorks model');
         let obj = {};
@@ -376,7 +397,7 @@
           };
           const resp = await fetch(`${bridgeBase}/run-spec`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-MacroForge-Token': (document.getElementById('bridgeTokenInput')?.value || '').trim() },
             body: JSON.stringify(payload)
           });
           const res = await resp.json();
@@ -810,6 +831,18 @@ Extra user error notes: ${err || 'None'}`;
                 return !code.includes('FeatureCut4(True, False, True');
               });
             }
+          },
+          {
+            name: 'Header has version, self-check has mass & deterministic fingerprint, and rib holes have 0 warnings',
+            run: () => {
+              const p = ParserModule.parseDesignData(PRESETS.flange);
+              const v = ValidatorModule.normalizeAndValidate(p.data, p.format);
+              if (!v.ok || v.warnings.some(w => w.includes('pocket'))) return false;
+              const fp1 = VbaGeneratorModule.getFingerprint(v.spec);
+              const fp2 = VbaGeneratorModule.getFingerprint(v.spec);
+              const code = VbaGeneratorModule.generate(v.spec, { macroType: 'part', useErr: true, useProps: true, useConvert: true });
+              return fp1 === fp2 && code.includes('v2.2.0') && code.includes('GetPartBox(True)') && code.includes('Expected ');
+            }
           }
         ];
         return cases.map(c => {
@@ -838,7 +871,7 @@ Extra user error notes: ${err || 'None'}`;
       const raw = designInput.value.trim();
       const instr = document.getElementById('userInstruction').value.trim();
       if (!state.apiKey) {
-        showToast('Add an API Key first or switch to Offline Engine');
+        showToast('Add an API Key first or switch to Rule Engine');
         settingsModal.classList.remove('hidden');
         settingsModal.classList.add('flex');
         return;
@@ -906,7 +939,7 @@ Return ONLY raw VBA code with no markdown fences.`;
           return;
         }
         pushHistory(state.parsed ? state.parsed.partNumber : 'Macro');
-        showToast('VBA Macro generated (Offline)');
+        showToast('VBA Macro generated');
         if (window.innerWidth < 1024) {
           const codeMobileBtn = document.querySelector('[data-mobile-view="code"]');
           if (codeMobileBtn) codeMobileBtn.click();
@@ -1497,6 +1530,7 @@ Then list EVERY legible feature prefixed with "Feature:" (organized by view if m
       const pill = document.getElementById('liveStatusPill');
       const dot = document.getElementById('liveStatusDot');
       const txt = document.getElementById('liveStatusText');
+      if (!pill || !dot || !txt) return;
       if (state.mode === 'ai' && state.apiKey) {
         pill.className = 'inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
         dot.className = 'w-1.5 h-1.5 rounded-full bg-cyan-400';
@@ -1680,10 +1714,18 @@ Then list EVERY legible feature prefixed with "Feature:" (organized by view if m
     document.getElementById('okHowToBtn').addEventListener('click', closeHowTo);
 
     // Initialize
-    designInput.value = state.rawInput;
-    if (state.apiKey) document.getElementById('apiKeyStatusText').textContent = 'Key Set';
-    updateStatusPill();
-    refreshAll();
+    try {
+      designInput.value = state.rawInput;
+      if (state.apiKey) document.getElementById('apiKeyStatusText').textContent = 'Key Set';
+      updateStatusPill();
+      refreshAll();
+    } catch (err) {
+      console.error('Startup error:', err);
+      const pre = document.getElementById('vbaOutputPre');
+      const lbl = document.getElementById('auditSummaryLabel');
+      if (pre) pre.textContent = 'Startup error: ' + (err && err.message ? err.message : String(err));
+      if (lbl) lbl.textContent = 'Startup error';
+    }
 
 // Header Tests Modal
     const testsModal = document.getElementById('testsModal');

@@ -226,12 +226,30 @@
             badFields.push('pockets.rin');
           }
         }
-        if (spec.shape === 'CIRCULAR' && spec.holes && spec.holes.length > 0) {
+        if (spec.shape === 'CIRCULAR' && spec.holes && spec.holes.length > 0 && spec.pockets.n > 0) {
+          const nP = Number(spec.pockets.n);
+          const halfSectorDeg = (180 / nP) - ((Number(spec.pockets.rib) / (2 * Number(spec.pockets.rin))) * (180 / Math.PI));
           spec.holes.forEach((h, idx) => {
             const hr = Number(h.pcd) / 2;
             const hrad = Number(h.dia) / 2;
             if (hr + hrad > spec.pockets.rin && hr - hrad < spec.pockets.rout) {
-              warnings.push(`Hole group ${h.tag || idx + 1} (R=${hr.toFixed(1)} mm) overlaps annular pocket band (${spec.pockets.rin}–${spec.pockets.rout} mm). Verify rib alignment.`);
+              const holeHalfDeg = (hrad / Math.max(hr, 1)) * (180 / Math.PI);
+              const angles = Array.isArray(h.angles)
+                ? h.angles.map(Number)
+                : Array.from({ length: Number(h.qty || 1) }, (_, k) => Number(h.start || 0) + k * Number(h.step || (360 / Number(h.qty || 1))));
+              const hitsPocket = angles.some(deg => {
+                const a = ((deg % 360) + 360) % 360;
+                for (let k = 0; k < nP; k++) {
+                  const pCenter = (k * 360) / nP;
+                  let diff = Math.abs(a - pCenter);
+                  if (diff > 180) diff = 360 - diff;
+                  if (diff < halfSectorDeg + holeHalfDeg) return true;
+                }
+                return false;
+              });
+              if (hitsPocket) {
+                warnings.push(`Hole group ${h.tag || idx + 1} (R=${hr.toFixed(1)} mm) lands inside an annular pocket cutout (${spec.pockets.rin}–${spec.pockets.rout} mm).`);
+              }
             }
           });
         }

@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SW MacroForge — SolidWorks VBA Macro Studio</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="stylesheet" href="css/tailwind.css" />
+  <script src="vendor/three.min.js"></script>
   <style>
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -73,32 +73,6 @@
       #threePreviewWrap { width: 100% !important; height: auto !important; min-height: 240px !important; overflow: visible !important; }
       #threePreviewWrap canvas { width: 100% !important; max-width: 100% !important; height: auto !important; max-height: 320px !important; object-fit: contain !important; display: block !important; margin: 0 auto !important; }
     }
-    /* Offline CSS Fallbacks (when Tailwind CDN is unavailable) */
-    .hidden { display: none; }
-    .flex { display: flex; }
-    .flex-col { flex-direction: column; }
-    .flex-wrap { flex-wrap: wrap; }
-    .items-center { align-items: center; }
-    .justify-between { justify-content: space-between; }
-    .gap-2 { gap: 0.5rem; }
-    .gap-3 { gap: 0.75rem; }
-    .gap-4 { gap: 1rem; }
-    .gap-5 { gap: 1.25rem; }
-    .grid { display: grid; }
-    .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
-    @media (min-width: 1024px) {
-      .lg\:grid-cols-12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-      .lg\:col-span-5 { grid-column: span 5 / span 5; }
-      .lg\:col-span-7 { grid-column: span 7 / span 7; }
-      .lg\:col-span-12 { grid-column: span 12 / span 12; }
-      .lg\:hidden { display: none !important; }
-    }
-    .w-full { width: 100%; }
-    .rounded-xl { border-radius: 0.75rem; }
-    .rounded-lg { border-radius: 0.5rem; }
-    .border { border-width: 1px; border-style: solid; }
-    .p-3 { padding: 0.75rem; }
-    .p-4 { padding: 1rem; }
     .input-invalid { border-color: #f43f5e !important; box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.25) !important; }
   </style>
 </head>
@@ -116,6 +90,10 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-base font-semibold text-white tracking-tight">SW MacroForge</h1>
+            <span id="liveStatusPill" class="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span id="liveStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span id="liveStatusText">Offline Ready</span>
+            </span>
           </div>
           <p class="text-xs text-slate-400 hidden sm:block">Any Design Data &rarr; Troubleshooted SolidWorks VBA Macro</p>
         </div>
@@ -131,7 +109,7 @@
         </select>
         <div class="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700" role="group" aria-label="Generation Mode">
           <button id="modeOfflineBtn" type="button" class="px-3 py-1.5 text-xs font-medium rounded-md transition bg-blue-600 text-white shadow-sm">
-            Offline Engine
+            Rule Engine
           </button>
           <button id="modeAiBtn" type="button" class="px-3 py-1.5 text-xs font-medium rounded-md transition text-slate-300 hover:text-white">
             AI Mode
@@ -285,7 +263,7 @@
           <div id="advOptionsBody" class="hidden px-3 pb-3 pt-2 border-t border-slate-800 space-y-3">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
-                <label for="macroTypeSelect" class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Macro Type (Offline)</label>
+                <label for="macroTypeSelect" class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Macro Type</label>
                 <select id="macroTypeSelect" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
                   <option value="auto">Auto-Detect from Data</option>
                   <option value="part">Part (3D Solid)</option>
@@ -362,6 +340,10 @@
               <label for="optExportPath" class="block text-[11px] font-medium text-slate-400 mb-1">Export Folder Path (for STEP / DXF / PDF)</label>
               <input id="optExportPath" type="text" value="C:\Temp\" class="mono w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500" />
             </div>
+            <div>
+              <label for="bridgeTokenInput" class="block text-[11px] font-medium text-slate-400 mb-1">Local Bridge Token (printed by start_bridge.bat)</label>
+              <input id="bridgeTokenInput" type="text" value="" placeholder="Paste token printed by start_bridge.bat" class="mono w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500" />
+            </div>
             <div class="pt-1 border-t border-slate-800 flex items-center justify-between">
               <span class="text-[11px] text-slate-400">Built-in Parser &amp; Generator Regression Tests</span>
               <button id="runSelfTestsBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Run Self-Tests</button>
@@ -397,10 +379,7 @@
         <p class="text-xs font-medium text-slate-200">Click, Drag &amp; Drop, or Paste (Ctrl+V) 1–4 Drawing Views</p>
         <p class="text-[11px] text-slate-400">PNG, JPG, WEBP engineering drawing or sketch</p>
       </div>
-      <div id="imgPreviewWrap" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-2 flex flex-wrap items-center gap-2">
-        <img id="imgPreview" alt="Uploaded drawing preview" class="max-h-20 max-w-full h-auto rounded border border-slate-700 object-contain" />
-        <span id="imgNameLabel" class="text-xs text-slate-300 truncate"></span>
-      </div>
+      <div id="imgPreviewWrap" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-2 flex flex-wrap items-center gap-2"></div>
 
       <textarea id="jsonConvInput" rows="3" placeholder="Or describe your part in free-style text (e.g., Width 150, length 200, thickness 25, counterbore on 4 corners edge TYP 25mm 20*10)..." class="mono w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"></textarea>
 
@@ -450,7 +429,7 @@
       <div id="trbBody" class="hidden flex flex-col gap-3">
       <div id="errImgDropZone" class="cursor-pointer bg-slate-950 hover:bg-slate-900/80 border-2 border-dashed border-slate-700 hover:border-amber-500 rounded-lg p-2.5 text-center transition">
         <p class="text-xs font-medium text-slate-200">Click, Drag &amp; Drop, or Paste (Ctrl+V) Error Screenshot</p>
-        <p class="text-[11px] text-slate-400">Or paste SolidWorks error text below (Offline &amp; AI Mode)</p>
+        <p class="text-[11px] text-slate-400">Or paste SolidWorks error text below (Rule &amp; AI Mode)</p>
       </div>
       <div id="errImgPreviewWrap" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-2 flex items-center gap-3">
         <img id="errImgPreview" alt="Error screenshot preview" class="max-h-20 max-w-full h-auto rounded border border-slate-700 object-contain" />

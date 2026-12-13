@@ -1,6 +1,8 @@
 // Standalone Node.js Regression Test Suite for SW MacroForge
 // Run: node tests/run_tests.js
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { PRESETS } = require('../js/data.js');
 const { ParserModule } = require('../js/parser.js');
 const { ValidatorModule } = require('../js/validator.js');
@@ -131,6 +133,40 @@ const tests = [
         const code = VbaGeneratorModule.generate(v.spec, { macroType: 'part', useErr: true, useProps: true, useConvert: true, checksPassed: v.checksPassed });
         assert.strictEqual(code.includes('FeatureCut4(True, False, True'), false, `Preset ${key} still has FeatureCut4(True, False, True`);
       }
+    }
+  }
+  ,
+  {
+    name: 'Header carries version, self-check & expected mass lines exist, fingerprint is deterministic, and rib holes give 0 pocket warnings',
+    fn: () => {
+      const p = ParserModule.parseDesignData(PRESETS.flange);
+      const v = ValidatorModule.normalizeAndValidate(p.data, p.format);
+      assert.strictEqual(v.ok, true);
+      assert.strictEqual(v.warnings.some(w => w.includes('pocket')), false);
+      const fp1 = VbaGeneratorModule.getFingerprint(v.spec);
+      const fp2 = VbaGeneratorModule.getFingerprint(v.spec);
+      assert.strictEqual(fp1, fp2);
+      const code = VbaGeneratorModule.generate(v.spec, { macroType: 'part', useErr: true, useProps: true, useConvert: true, checksPassed: v.checksPassed });
+      assert.ok(code.includes('SW MacroForge v2.3.0'));
+      assert.ok(code.includes('GetPartBox(True)'));
+      assert.ok(code.includes('CreateMassProperty2()'));
+      assert.ok(code.includes('Expected '));
+      assert.ok(code.includes('segOD.Select4'));
+      assert.strictEqual(code.includes('AddDimension2'), false);
+      assert.ok(code.includes('Hole Features:'));
+      assert.ok(code.includes('Cut Feature Count:'));
+      assert.ok(code.includes('WARN (check material)'));
+    }
+  }
+  ,
+  {
+    name: 'index.html has no external http/https script or stylesheet links (100% offline ready)',
+    fn: () => {
+      const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+      const extScript = /<script[^>]+src=["']https?:\/\//i.test(html);
+      const extLink = /<link[^>]+href=["']https?:\/\//i.test(html);
+      assert.strictEqual(extScript, false, 'index.html contains external http(s) <script>');
+      assert.strictEqual(extLink, false, 'index.html contains external http(s) <link>');
     }
   }
 ];
