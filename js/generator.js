@@ -175,7 +175,7 @@
             lines.push(`    swSketchMgr.InsertSketch True`);
             lines.push(`    swSketchMgr.AddToDB = False`);
             if (isThru) {
-              lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(True, False, True, swEndCondThroughAll, 0, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
+              lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(False, False, False, swEndCondThroughAll, swEndCondThroughAll, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
             } else {
               lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(True, False, False, swEndCondBlind, 0, ${Number(h.depth).toFixed(2)}${scale}, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
             }
@@ -212,7 +212,7 @@
             }
             lines.push(`    swSketchMgr.InsertSketch True`);
             lines.push(`    swSketchMgr.AddToDB = False`);
-            lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(True, False, True, swEndCondThroughAll, 0, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
+            lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(False, False, False, swEndCondThroughAll, swEndCondThroughAll, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
             lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + ${130 + idx}, , "Rect Hole Group ${tag} cut failed."`);
             lines.push(``);
           });
@@ -231,7 +231,7 @@
           lines.push(`    swSketchMgr.CreateCircleByRadius hx, -hy, 0, (${spec.holeDia} / 2#)${scale}`);
           lines.push(`    swSketchMgr.InsertSketch True`);
           lines.push(`    swSketchMgr.AddToDB = False`);
-          lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(True, False, True, swEndCondThroughAll, 0, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
+          lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(False, False, False, swEndCondThroughAll, swEndCondThroughAll, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
           lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + 125, , "Corner thru holes cut failed."`);
           lines.push(`    swFeat.Name = "Corner_Holes"`);
           lines.push(``);

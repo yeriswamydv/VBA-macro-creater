@@ -792,6 +792,18 @@ Extra user error notes: ${err || 'None'}`;
               const code = VbaGeneratorModule.generate(v.spec, { macroType: 'part', useErr: true, useProps: true, useConvert: true });
               return code.includes('SelectRefPlane(swModel, 2)') && code.includes('Lightening_Pockets');
             }
+          },
+          {
+            name: 'Through-all FeatureCut4 uses bidirectional cut on all 3 presets',
+            run: () => {
+              return ['flange', 'plate', 'freestyle'].every(key => {
+                const p = ParserModule.parseDesignData(PRESETS[key]);
+                const v = ValidatorModule.normalizeAndValidate(p.data, p.format);
+                if (!v.ok) return false;
+                const code = VbaGeneratorModule.generate(v.spec, { macroType: 'part', useErr: true, useProps: true, useConvert: true });
+                return !code.includes('FeatureCut4(True, False, True');
+              });
+            }
           }
         ];
         return cases.map(c => {

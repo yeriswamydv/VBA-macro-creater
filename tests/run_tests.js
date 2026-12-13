@@ -120,6 +120,19 @@ const tests = [
       assert.ok(code.includes('Lightening_Pockets'));
     }
   }
+  ,
+  {
+    name: 'Through-all FeatureCut4 uses bidirectional cut (never True, False, True)',
+    fn: () => {
+      for (const key of ['flange', 'plate', 'freestyle']) {
+        const p = ParserModule.parseDesignData(PRESETS[key]);
+        const v = ValidatorModule.normalizeAndValidate(p.data, p.format);
+        assert.strictEqual(v.ok, true);
+        const code = VbaGeneratorModule.generate(v.spec, { macroType: 'part', useErr: true, useProps: true, useConvert: true, checksPassed: v.checksPassed });
+        assert.strictEqual(code.includes('FeatureCut4(True, False, True'), false, `Preset ${key} still has FeatureCut4(True, False, True`);
+      }
+    }
+  }
 ];
 
 let passed = 0;
