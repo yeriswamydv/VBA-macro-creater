@@ -1,4 +1,4 @@
-# SW MacroForge v2.4.0
+# SW MacroForge v2.5.0
 
 100% offline-ready SolidWorks VBA macro generator with 2D/3D preview and strict geometry validation.
 

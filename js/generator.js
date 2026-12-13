@@ -3,7 +3,7 @@
 // =========================================================================
     // MODULE 3: MODULAR VBA GENERATOR (PER-FEATURE FUNCTIONS)
     // =========================================================================
-    const MACROFORGE_VERSION = '2.4.0';
+    const MACROFORGE_VERSION = '2.5.0';
 
     function computeSpecFingerprint(spec) {
       const s = JSON.stringify({
@@ -180,6 +180,10 @@
         lines.push(`    If swPartDoc.GetMaterialPropertyName2("Default", matDb) = "" Then`);
         lines.push(`        swPartDoc.SetMaterialPropertyName2 "Default", "SOLIDWORKS Materials.sldmat", "${mapSwMaterial(spec.material)}"`);
         lines.push(`    End If`);
+        lines.push(`    If swPartDoc.GetMaterialPropertyName2("Default", matDb) = "" Then`);
+        lines.push(`        swPartDoc.SetMaterialPropertyName2 "Default", "", "${mapSwMaterial(spec.material)}"`);
+        lines.push(`    End If`);
+        lines.push(`    Debug.Print "Material check:", swPartDoc.GetMaterialPropertyName2("Default", matDb), matDb`);
         lines.push(`    matAssigned = (swPartDoc.GetMaterialPropertyName2("Default", matDb) <> "")`);
         lines.push(`    On Error GoTo ${opts.useErr ? 'ErrHandler' : '0'}`);
         lines.push(``);
@@ -199,20 +203,43 @@
         if (spec.shape === 'CIRCULAR') {
           lines.push(`    currentStep = "Sketching OD (${spec.od} mm) & Bore (${spec.bore} mm)"`);
           lines.push(`    Dim segOD As SldWorks.SketchSegment, segBore As SldWorks.SketchSegment`);
+          lines.push(`    Dim arcOD As SldWorks.SketchArc, arcBore As SldWorks.SketchArc, skPt As SldWorks.SketchPoint`);
           lines.push(`    Set segOD = swSketchMgr.CreateCircleByRadius(0, 0, 0, (${spec.od.toFixed(2)} / 2#)${scale})`);
           if (spec.bore > 0) {
             lines.push(`    Set segBore = swSketchMgr.CreateCircleByRadius(0, 0, 0, (${spec.bore.toFixed(2)} / 2#)${scale})`);
           }
           lines.push(`    swSketchMgr.AddToDB = False`);
-          lines.push(`    swModel.ClearSelection2 True`);
-          lines.push(`    If Not segOD Is Nothing Then segOD.Select4 False, Nothing`);
-          lines.push(`    If Not segBore Is Nothing Then segBore.Select4 True, Nothing`);
-          lines.push(`    swModel.SketchAddConstraints "sgFIXED"`);
+          lines.push(`    If Not segOD Is Nothing Then`);
+          lines.push(`        Set arcOD = segOD: Set skPt = arcOD.GetCenterPoint2`);
+          lines.push(`        swModel.ClearSelection2 True`);
+          lines.push(`        If Not skPt Is Nothing Then skPt.Select4 False, Nothing: swModel.SketchAddConstraints "sgFIXED"`);
+          lines.push(`        swModel.ClearSelection2 True`);
+          lines.push(`        segOD.Select4 False, Nothing`);
+          lines.push(`        swModel.AddDimension2 (${spec.od.toFixed(2)} * 0.45)${scale}, (${spec.od.toFixed(2)} * 0.45)${scale}, 0`);
+          lines.push(`    End If`);
+          if (spec.bore > 0) {
+            lines.push(`    If Not segBore Is Nothing Then`);
+            lines.push(`        Set arcBore = segBore: Set skPt = arcBore.GetCenterPoint2`);
+            lines.push(`        swModel.ClearSelection2 True`);
+            lines.push(`        If Not skPt Is Nothing Then skPt.Select4 False, Nothing: swModel.SketchAddConstraints "sgFIXED"`);
+            lines.push(`        swModel.ClearSelection2 True`);
+            lines.push(`        segBore.Select4 False, Nothing`);
+            lines.push(`        swModel.AddDimension2 (-${spec.bore.toFixed(2)} * 0.45)${scale}, (${spec.bore.toFixed(2)} * 0.45)${scale}, 0`);
+            lines.push(`    End If`);
+          }
           lines.push(`    swModel.ClearSelection2 True`);
         } else {
           lines.push(`    currentStep = "Sketching Rectangle (${spec.width} x ${spec.height} mm)"`);
-          lines.push(`    swSketchMgr.CreateCenterRectangle 0, 0, 0, (${spec.width.toFixed(2)} / 2#)${scale}, (${spec.height.toFixed(2)} / 2#)${scale}, 0`);
+          lines.push(`    Dim vRect As Variant, segW As SldWorks.SketchSegment, segH As SldWorks.SketchSegment`);
+          lines.push(`    vRect = swSketchMgr.CreateCenterRectangle(0, 0, 0, (${spec.width.toFixed(2)} / 2#)${scale}, (${spec.height.toFixed(2)} / 2#)${scale}, 0)`);
           lines.push(`    swSketchMgr.AddToDB = False`);
+          lines.push(`    If IsArray(vRect) Then`);
+          lines.push(`        If UBound(vRect) >= 1 Then`);
+          lines.push(`            Set segW = vRect(0): Set segH = vRect(1)`);
+          lines.push(`            swModel.ClearSelection2 True: segW.Select4 False, Nothing: swModel.AddDimension2 0, (${spec.height.toFixed(2)} * 0.6)${scale}, 0`);
+          lines.push(`            swModel.ClearSelection2 True: segH.Select4 False, Nothing: swModel.AddDimension2 (${spec.width.toFixed(2)} * 0.6)${scale}, 0, 0`);
+          lines.push(`        End If`);
+          lines.push(`    End If`);
           lines.push(`    swModel.Extension.SelectAll`);
           lines.push(`    swModel.SketchAddConstraints "sgFIXED"`);
           lines.push(`    swModel.ClearSelection2 True`);
@@ -429,21 +456,25 @@
         const expX = spec.shape === 'CIRCULAR' ? spec.od : spec.width;
         const expY = spec.shape === 'CIRCULAR' ? spec.od : spec.height;
         lines.push(`    ' --- REBUILD, SELF-CHECK & ZOOM ---`);
-        lines.push(`    currentStep = "Rebuilding & Running Post-Build Self-Check"`);
+        lines.push(`    currentStep = "Rebuilding Part & Zooming to Fit"`);
         lines.push(`    swApp.SetUserPreferenceToggle swUserPreferenceToggle_e.swInputDimValOnCreate, prevDimPrompt`);
         lines.push(`    swModel.ForceRebuild3 False`);
         lines.push(`    swModel.ViewZoomtofit2`);
-        lines.push(`    Dim vBox As Variant, bx As Double, by As Double, bz As Double`);
-        lines.push(`    vBox = swModel.GetPartBox(True)`);
-        lines.push(`    bx = Abs(vBox(3) - vBox(0)) * 1000#: by = Abs(vBox(5) - vBox(2)) * 1000#: bz = Abs(vBox(4) - vBox(1)) * 1000#`);
-        lines.push(`    Dim mp As SldWorks.MassProperty, swMass As Double`);
-        lines.push(`    Set mp = swModel.Extension.CreateMassProperty2()`);
-        lines.push(`    If Not mp Is Nothing Then swMass = mp.Mass`);
         lines.push(`    Dim chkReport As String`);
         lines.push(`    chkReport = "SW MacroForge v${MACROFORGE_VERSION} Build Report (${spec.partNumber})" & vbCrLf`);
-        lines.push(`    chkReport = chkReport & "Envelope X: " & Format(bx, "0.0") & " mm (Expected ${expX} mm) -> " & IIf(Abs(bx - ${expX}) < 1#, "PASS", "FAIL") & vbCrLf`);
-        lines.push(`    chkReport = chkReport & "Envelope Y: " & Format(by, "0.0") & " mm (Expected ${expY} mm) -> " & IIf(Abs(by - ${expY}) < 1#, "PASS", "FAIL") & vbCrLf`);
-        lines.push(`    chkReport = chkReport & "Thickness Z: " & Format(bz, "0.0") & " mm (Expected ${spec.thk} mm) -> " & IIf(Abs(bz - ${spec.thk}) < 0.5, "PASS", "FAIL") & vbCrLf`);
+        lines.push(`    On Error Resume Next`);
+        lines.push(`    currentStep = "Self-Check: Bounding Box"`);
+        lines.push(`    Dim vBox As Variant, bx As Double, by As Double, bz As Double`);
+        lines.push(`    vBox = swPartDoc.GetPartBox(True)`);
+        lines.push(`    If Err.Number = 0 And IsArray(vBox) Then`);
+        lines.push(`        bx = Abs(vBox(3) - vBox(0)) * 1000#: by = Abs(vBox(5) - vBox(2)) * 1000#: bz = Abs(vBox(4) - vBox(1)) * 1000#`);
+        lines.push(`        chkReport = chkReport & "Envelope X: " & Format(bx, "0.0") & " mm (Expected ${expX} mm) -> " & IIf(Abs(bx - ${expX}) < 1#, "PASS", "FAIL") & vbCrLf`);
+        lines.push(`        chkReport = chkReport & "Envelope Y: " & Format(by, "0.0") & " mm (Expected ${expY} mm) -> " & IIf(Abs(by - ${expY}) < 1#, "PASS", "FAIL") & vbCrLf`);
+        lines.push(`        chkReport = chkReport & "Thickness Z: " & Format(bz, "0.0") & " mm (Expected ${spec.thk} mm) -> " & IIf(Abs(bz - ${spec.thk}) < 0.5, "PASS", "FAIL") & vbCrLf`);
+        lines.push(`    Else`);
+        lines.push(`        chkReport = chkReport & "Bounding Box: WARN (" & Err.Description & ")" & vbCrLf`);
+        lines.push(`        Err.Clear`);
+        lines.push(`    End If`);
         const expMass = computeExpectedMassKg(spec);
         const massTol = Math.max(0.05, expMass * 0.01);
         const expectedHoleFeats = [];
@@ -456,15 +487,24 @@
           if (spec.cbDia > 0 && spec.cbDepth > 0) expectedHoleFeats.push('Counterbore_Cuts');
         }
         const expectedCutFeats = expectedHoleFeats.length + (spec.pockets && spec.pockets.n ? 1 : 0);
-        lines.push(`    Dim massStatus As String`);
-        lines.push(`    If Abs(swMass - ${expMass.toFixed(2)}) <= ${massTol.toFixed(2)} Then`);
-        lines.push(`        massStatus = "PASS"`);
-        lines.push(`    ElseIf Not matAssigned Then`);
-        lines.push(`        massStatus = "WARN (check material)"`);
+        lines.push(`    currentStep = "Self-Check: Mass Properties"`);
+        lines.push(`    Dim mp As Object, swMass As Double, massStatus As String`);
+        lines.push(`    Set mp = swModel.Extension.CreateMassProperty2()`);
+        lines.push(`    If Err.Number = 0 And Not mp Is Nothing Then`);
+        lines.push(`        swMass = mp.Mass`);
+        lines.push(`        If Abs(swMass - ${expMass.toFixed(2)}) <= ${massTol.toFixed(2)} Then`);
+        lines.push(`            massStatus = "PASS"`);
+        lines.push(`        ElseIf Not matAssigned Then`);
+        lines.push(`            massStatus = "WARN (check material)"`);
+        lines.push(`        Else`);
+        lines.push(`            massStatus = "FAIL (check geometry or material)"`);
+        lines.push(`        End If`);
+        lines.push(`        chkReport = chkReport & "Mass: " & Format(swMass, "0.00") & " kg (Expected ${expMass.toFixed(2)} kg, +/-1%) -> " & massStatus & vbCrLf`);
         lines.push(`    Else`);
-        lines.push(`        massStatus = "FAIL (check geometry or material)"`);
+        lines.push(`        chkReport = chkReport & "Mass: WARN (unavailable)" & vbCrLf`);
+        lines.push(`        Err.Clear`);
         lines.push(`    End If`);
-        lines.push(`    chkReport = chkReport & "Mass: " & Format(swMass, "0.00") & " kg (Expected ${expMass.toFixed(2)} kg, +/-1%) -> " & massStatus & vbCrLf`);
+        lines.push(`    currentStep = "Self-Check: Hole Features & Cut Count"`);
         lines.push(`    Dim cutFeatCount As Long, fWalk As SldWorks.Feature`);
         lines.push(`    Set fWalk = swModel.FirstFeature`);
         lines.push(`    Do While Not fWalk Is Nothing`);
@@ -478,10 +518,15 @@
           lines.push(`        Set hf = swModel.FeatureByName(CStr(hNames(hIdx)))`);
           lines.push(`        If Not hf Is Nothing Then hFound = hFound + 1`);
           lines.push(`    Next hIdx`);
-          lines.push(`    chkReport = chkReport & "Hole Features: " & hFound & "/${expectedHoleFeats.length} -> " & IIf(hFound = ${expectedHoleFeats.length}, "PASS", "FAIL") & vbCrLf`);
+          lines.push(`    If Err.Number = 0 Then`);
+          lines.push(`        chkReport = chkReport & "Hole Features: " & hFound & "/${expectedHoleFeats.length} -> " & IIf(hFound = ${expectedHoleFeats.length}, "PASS", "FAIL") & vbCrLf`);
+          lines.push(`    Else`);
+          lines.push(`        chkReport = chkReport & "Hole Features: WARN (" & Err.Description & ")" & vbCrLf: Err.Clear`);
+          lines.push(`    End If`);
         }
         lines.push(`    chkReport = chkReport & "Cut Feature Count: " & cutFeatCount & " (Expected >= ${expectedCutFeats}) -> " & IIf(cutFeatCount >= ${expectedCutFeats}, "PASS", "FAIL") & vbCrLf`);
         lines.push(`    chkReport = chkReport & "Material: " & IIf(matAssigned, "PASS", "WARN (not assigned)")`);
+        lines.push(`    On Error GoTo ${opts.useErr ? 'ErrHandler' : '0'}`);
         lines.push(`    MsgBox chkReport, vbInformation, "SW MacroForge v${MACROFORGE_VERSION}"`);
         lines.push(`    Exit Sub`);
         lines.push(``);

@@ -186,7 +186,7 @@
         threeScene.background = new THREE.Color(isLightTheme ? 0xe2e8f0 : 0x020617);
         const w = wrap.clientWidth || 560, h = wrap.clientHeight || 360;
         threeCamera = new THREE.PerspectiveCamera(40, w / h, 0.01, 100);
-        threeRenderer = new THREE.WebGLRenderer({ antialias: true });
+        threeRenderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
         threeRenderer.localClippingEnabled = true;
         if (!sectionClipPlane) sectionClipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 10);
         threeRenderer.setSize(w, h);
@@ -758,6 +758,19 @@
       `).join('');
     }
 
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeprint', () => {
+        if (threeScene && threeRenderer && threeCamera) {
+          threeScene.background = new THREE.Color(0xffffff);
+          threeRenderer.render(threeScene, threeCamera);
+        }
+      });
+      window.addEventListener('afterprint', () => {
+        const theme = (typeof document !== 'undefined' && document.body.getAttribute('data-theme')) || 'slate';
+        applyThreeTheme(theme);
+      });
+    }
 
     function applyThreeTheme(theme) {
       if (!threeScene || typeof THREE === 'undefined') return;
