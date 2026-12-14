@@ -617,7 +617,12 @@
           lines.push(`        Set skObj = skChkFeat.GetSpecificFeature2`);
           lines.push(`        If Not skObj Is Nothing Then`);
           lines.push(`            skSt = skObj.GetConstrainedStatus()`);
-          lines.push(`            If skSt = 0 Then skStStr = "Fully Defined" ElseIf skSt = 1 Then skStStr = "Under Defined" ElseIf skSt = 2 Then skStStr = "Over Defined" Else skStStr = "Unknown"`);
+          lines.push(`            Select Case skSt`);
+          lines.push(`                Case 0: skStStr = "Fully Defined"`);
+          lines.push(`                Case 1: skStStr = "Under Defined"`);
+          lines.push(`                Case 2: skStStr = "Over Defined"`);
+          lines.push(`                Case Else: skStStr = "Unknown"`);
+          lines.push(`            End Select`);
           lines.push(`            chkReport = chkReport & "Sketch_Profile State: " & skStStr & vbCrLf`);
           lines.push(`        End If`);
           lines.push(`    End If`);
