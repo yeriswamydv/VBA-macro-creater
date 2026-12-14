@@ -60,6 +60,31 @@ const PRESETS = {
       plate: `partNumber,title,material,shape,width,height,thk,holeQty,holeDia,holeInset
 HL-BRK-04,BASE MOUNTING PLATE,SS 304,RECTANGULAR,240,160,12,4,11,20`,
 
+      profile: JSON.stringify({
+        type: "PROFILE",
+        units: "mm",
+        plane: "Front Plane",
+        partNumber: "SW-PROF-001",
+        rev: "A",
+        title: "T1_PROFILE_10PT",
+        material: "AL 7075-T6",
+        density: 2.81,
+        thk: 50,
+        points: [
+          { x: 0, y: 0 },
+          { x: 20, y: 15 },
+          { x: 40, y: 0 },
+          { x: 60, y: 30 },
+          { x: 50, y: 45 },
+          { x: 60, y: 75 },
+          { x: 30, y: 60 },
+          { x: 0, y: 75 },
+          { x: 10, y: 45 },
+          { x: 0, y: 30 }
+        ],
+        holes: []
+      }, null, 2),
+
       bushing: `title: ALIGNMENT GUIDE SLEEVE
 partNumber: HL-SLV-09
 rev: B2

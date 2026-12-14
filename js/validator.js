@@ -20,6 +20,363 @@
       return def;
     },
 
+    validateProfile(d) {
+      const errors = [];
+      const badFields = [];
+      const warnings = [];
+      const checksPassed = [];
+
+      const thkProbe = this.readNumStrict(d, ['thk', 'thickness', 'height_z', 'depth']);
+      if (!thkProbe.found || !thkProbe.valid || thkProbe.value <= 0) {
+        errors.push('Invalid "thk": thickness must be > 0 mm.');
+        badFields.push('thk');
+      }
+      const thk = thkProbe.found && thkProbe.valid ? thkProbe.value : 50;
+
+      const planeRaw = this.readStr(d, ['plane'], 'Front Plane');
+      const planeMap = {
+        'front': 'Front Plane', 'front plane': 'Front Plane',
+        'top': 'Top Plane', 'top plane': 'Top Plane',
+        'right': 'Right Plane', 'right plane': 'Right Plane'
+      };
+      const plane = planeMap[planeRaw.toLowerCase()];
+      if (!plane) {
+        errors.push(`Invalid "plane": "${planeRaw}". Use Front Plane, Top Plane, or Right Plane.`);
+        badFields.push('plane');
+      }
+
+      const rawPts = Array.isArray(d.points) ? d.points : null;
+      if (!rawPts || rawPts.length < 3) {
+        errors.push('Invalid "points": profile requires at least 3 points.');
+        badFields.push('points');
+        return { ok: false, errors, badFields, warnings, checksPassed };
+      }
+
+      let pts = [];
+      for (let i = 0; i < rawPts.length; i++) {
+        const pt = rawPts[i];
+        if (!pt || typeof pt !== 'object' || !Number.isFinite(Number(pt.x)) || !Number.isFinite(Number(pt.y))) {
+          errors.push(`Invalid "points[${i}]": x and y must be finite numbers.`);
+          badFields.push('points');
+          return { ok: false, errors, badFields, warnings, checksPassed };
+        }
+        const fillet = pt.fillet !== undefined ? Number(pt.fillet) : 0;
+        const chamfer = pt.chamfer !== undefined ? Number(pt.chamfer) : 0;
+        if (!Number.isFinite(fillet) || fillet < 0 || !Number.isFinite(chamfer) || chamfer < 0) {
+          errors.push(`Invalid "points[${i}]": fillet and chamfer must be >= 0.`);
+          badFields.push('points');
+          return { ok: false, errors, badFields, warnings, checksPassed };
+        }
+        if (fillet > 0 && chamfer > 0) {
+          errors.push(`Invalid "points[${i}]": a corner can have a fillet or a chamfer, never both.`);
+          badFields.push('points');
+          return { ok: false, errors, badFields, warnings, checksPassed };
+        }
+        pts.push({ x: Number(pt.x), y: Number(pt.y), fillet, chamfer });
+      }
+
+      // Drop closing duplicate if within 0.01 mm of first point
+      if (pts.length > 1 && Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y) <= 0.01) {
+        pts.pop();
+      }
+      if (pts.length < 3) {
+        errors.push('Invalid "points": at least 3 distinct points are required after closure.');
+        badFields.push('points');
+        return { ok: false, errors, badFields, warnings, checksPassed };
+      }
+
+      const n = pts.length;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        if (Math.hypot(b.x - a.x, b.y - a.y) < 0.01) {
+          errors.push(`Invalid "points": segment ${i + 1} is shorter than 0.01 mm (repeated or too-close neighbour).`);
+          badFields.push('points');
+          return { ok: false, errors, badFields, warnings, checksPassed };
+        }
+      }
+
+      // Shoelace area & CCW normalization
+      let signedArea2 = 0;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        signedArea2 += (a.x * b.y - b.x * a.y);
+      }
+      const signedArea = signedArea2 / 2;
+      if (Math.abs(signedArea) <= 1e-6) {
+        errors.push('Invalid "points": polygon area is <= 1e-6 mm^2 (collinear or degenerate).');
+        badFields.push('points');
+        return { ok: false, errors, badFields, warnings, checksPassed };
+      }
+      if (signedArea < 0) {
+        pts = pts.slice().reverse();
+      }
+
+      // Self-intersection & collinear overlap check
+      const eps = 1e-9;
+      const cross2 = (ax, ay, bx, by) => ax * by - ay * bx;
+      const onSeg = (p, q, r) => (
+        q.x <= Math.max(p.x, r.x) + 1e-7 && q.x >= Math.min(p.x, r.x) - 1e-7 &&
+        q.y <= Math.max(p.y, r.y) + 1e-7 && q.y >= Math.min(p.y, r.y) - 1e-7
+      );
+      const segsIntersect = (p1, p2, q1, q2) => {
+        const o1 = cross2(p2.x - p1.x, p2.y - p1.y, q1.x - p1.x, q1.y - p1.y);
+        const o2 = cross2(p2.x - p1.x, p2.y - p1.y, q2.x - p1.x, q2.y - p1.y);
+        const o3 = cross2(q2.x - q1.x, q2.y - q1.y, p1.x - q1.x, p1.y - q1.y);
+        const o4 = cross2(q2.x - q1.x, q2.y - q1.y, p2.x - q1.x, p2.y - q1.y);
+        if (((o1 > eps && o2 < -eps) || (o1 < -eps && o2 > eps)) && ((o3 > eps && o4 < -eps) || (o3 < -eps && o4 > eps))) return true;
+        if (Math.abs(o1) <= 1e-7 && onSeg(p1, q1, p2)) return true;
+        if (Math.abs(o2) <= 1e-7 && onSeg(p1, q2, p2)) return true;
+        if (Math.abs(o3) <= 1e-7 && onSeg(q1, p1, q2)) return true;
+        if (Math.abs(o4) <= 1e-7 && onSeg(q1, p2, q2)) return true;
+        return false;
+      };
+
+      for (let i = 0; i < n; i++) {
+        const a1 = pts[i], a2 = pts[(i + 1) % n];
+        for (let j = i + 1; j < n; j++) {
+          if (j === i || j === (i + 1) % n || (i === 0 && j === n - 1)) continue;
+          const b1 = pts[j], b2 = pts[(j + 1) % n];
+          if (segsIntersect(a1, a2, b1, b2)) {
+            errors.push(`Invalid "points": self-intersection or overlap between segment ${i + 1} and segment ${j + 1}.`);
+            badFields.push('points');
+            return { ok: false, errors, badFields, warnings, checksPassed };
+          }
+        }
+      }
+
+      // Corner angles, trims, and exact geometry
+      const corners = [];
+      for (let i = 0; i < n; i++) {
+        const prev = pts[(i - 1 + n) % n];
+        const P = pts[i];
+        const next = pts[(i + 1) % n];
+        const uLen = Math.hypot(prev.x - P.x, prev.y - P.y);
+        const vLen = Math.hypot(next.x - P.x, next.y - P.y);
+        const ux = (prev.x - P.x) / uLen, uy = (prev.y - P.y) / uLen;
+        const vx = (next.x - P.x) / vLen, vy = (next.y - P.y) / vLen;
+        const dot = Math.max(-1, Math.min(1, ux * vx + uy * vy));
+        if (dot > 1 - 1e-9) {
+          errors.push(`Invalid "points[${i}]": adjacent segments overlap colinearly (0 deg foldback).`);
+          badFields.push('points');
+          return { ok: false, errors, badFields, warnings, checksPassed };
+        }
+        const theta = Math.acos(dot);
+        if ((P.fillet > 0 || P.chamfer > 0) && Math.abs(theta - Math.PI) < (Math.PI / 180)) {
+          errors.push(`Invalid "points[${i}]": corner angle is within 1 deg of 180 deg and cannot take a fillet/chamfer.`);
+          badFields.push('points');
+          return { ok: false, errors, badFields, warnings, checksPassed };
+        }
+        const t = P.fillet > 0 ? (P.fillet / Math.tan(theta / 2)) : (P.chamfer > 0 ? P.chamfer : 0);
+        const cr = cross2(P.x - prev.x, P.y - prev.y, next.x - P.x, next.y - P.y);
+        corners.push({ P, ux, uy, vx, vy, theta, t, isConvex: cr > 0, arcDir: cr > 0 ? 1 : -1, fillet: P.fillet, chamfer: P.chamfer });
+      }
+
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        const L = Math.hypot(b.x - a.x, b.y - a.y);
+        const t1 = corners[i].t;
+        const t2 = corners[(i + 1) % n].t;
+        if (t1 + t2 > L - 0.01) {
+          errors.push(`Invalid fillet/chamfer on segment ${i + 1}: combined trim ${(t1 + t2).toFixed(2)} mm exceeds segment length ${L.toFixed(2)} - 0.01 mm.`);
+          badFields.push('points');
+          return { ok: false, errors, badFields, warnings, checksPassed };
+        }
+      }
+
+      // Build exact lines & arcs + analytical area + true bbox
+      let areaMm2 = Math.abs(signedArea);
+      const segments = [];
+      const cornerGeom = corners.map(c => {
+        const T1 = { x: c.P.x + c.ux * c.t, y: c.P.y + c.uy * c.t };
+        const T2 = { x: c.P.x + c.vx * c.t, y: c.P.y + c.vy * c.t };
+        let arc = null;
+        if (c.fillet > 0) {
+          const R = c.fillet;
+          const bx = c.ux + c.vx, by = c.uy + c.vy;
+          const bLen = Math.hypot(bx, by);
+          const distC = R / Math.sin(c.theta / 2);
+          const cx = c.P.x + (bx / bLen) * distC;
+          const cy = c.P.y + (by / bLen) * distC;
+          const startAng = Math.atan2(T1.y - cy, T1.x - cx);
+          const endAng = Math.atan2(T2.y - cy, T2.x - cx);
+          arc = { kind: 'arc', cx, cy, x1: T1.x, y1: T1.y, x2: T2.x, y2: T2.y, r: R, dir: c.arcDir, startAng, endAng };
+          const dA = R * R * (1 / Math.tan(c.theta / 2) - (Math.PI - c.theta) / 2);
+          areaMm2 += c.isConvex ? -dA : dA;
+        } else if (c.chamfer > 0) {
+          const dA = 0.5 * c.chamfer * c.chamfer * Math.sin(c.theta);
+          areaMm2 += c.isConvex ? -dA : dA;
+        }
+        return { ...c, T1, T2, arc };
+      });
+
+      const normAng = (a) => {
+        let r = a % (2 * Math.PI);
+        if (r < 0) r += 2 * Math.PI;
+        return r;
+      };
+      const angOnArc = (ang, startAng, endAng, dir) => {
+        const a = normAng(ang), s = normAng(startAng), e = normAng(endAng);
+        if (dir > 0) {
+          const sweep = (e - s + 2 * Math.PI) % (2 * Math.PI);
+          const rel = (a - s + 2 * Math.PI) % (2 * Math.PI);
+          return rel <= sweep + 1e-7;
+        } else {
+          const sweep = (s - e + 2 * Math.PI) % (2 * Math.PI);
+          const rel = (s - a + 2 * Math.PI) % (2 * Math.PI);
+          return rel <= sweep + 1e-7;
+        }
+      };
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      const expandBox = (x, y) => {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      };
+
+      for (let i = 0; i < n; i++) {
+        const cur = cornerGeom[i];
+        const nxt = cornerGeom[(i + 1) % n];
+        if (cur.arc) {
+          segments.push(cur.arc);
+          expandBox(cur.arc.x1, cur.arc.y1);
+          expandBox(cur.arc.x2, cur.arc.y2);
+          for (const card of [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2]) {
+            if (angOnArc(card, cur.arc.startAng, cur.arc.endAng, cur.arc.dir)) {
+              expandBox(cur.arc.cx + cur.arc.r * Math.cos(card), cur.arc.cy + cur.arc.r * Math.sin(card));
+            }
+          }
+        } else if (cur.chamfer > 0) {
+          segments.push({ kind: 'line', x1: cur.T1.x, y1: cur.T1.y, x2: cur.T2.x, y2: cur.T2.y });
+          expandBox(cur.T1.x, cur.T1.y);
+          expandBox(cur.T2.x, cur.T2.y);
+        } else {
+          expandBox(cur.P.x, cur.P.y);
+        }
+        const exitPt = cur.t > 0 ? cur.T2 : cur.P;
+        const entryPt = nxt.t > 0 ? nxt.T1 : nxt.P;
+        if (Math.hypot(entryPt.x - exitPt.x, entryPt.y - exitPt.y) > 1e-7) {
+          segments.push({ kind: 'line', x1: exitPt.x, y1: exitPt.y, x2: entryPt.x, y2: entryPt.y });
+        }
+      }
+
+      // Sampled boundary for accurate hole-inside-outline check (including arcs)
+      const sampledPoly = [];
+      for (const seg of segments) {
+        if (seg.kind === 'line') {
+          sampledPoly.push({ x: seg.x1, y: seg.y1 });
+        } else {
+          const steps = 16;
+          const s = normAng(seg.startAng), e = normAng(seg.endAng);
+          const sweep = seg.dir > 0 ? ((e - s + 2 * Math.PI) % (2 * Math.PI)) : -((s - e + 2 * Math.PI) % (2 * Math.PI));
+          for (let k = 0; k < steps; k++) {
+            const a = seg.startAng + (sweep * k) / steps;
+            sampledPoly.push({ x: seg.cx + seg.r * Math.cos(a), y: seg.cy + seg.r * Math.sin(a) });
+          }
+        }
+      }
+      const pointInPoly = (qx, qy, poly) => {
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+          const intersect = ((yi > qy) !== (yj > qy)) && (qx < (xj - xi) * (qy - yi) / ((yj - yi) || 1e-12) + xi);
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      };
+      const distPointToSeg = (qx, qy, x1, y1, x2, y2) => {
+        const dx = x2 - x1, dy = y2 - y1;
+        const l2 = dx * dx + dy * dy;
+        const t = l2 > 0 ? Math.max(0, Math.min(1, ((qx - x1) * dx + (qy - y1) * dy) / l2)) : 0;
+        return Math.hypot(qx - (x1 + t * dx), qy - (y1 + t * dy));
+      };
+      const distPointToArc = (qx, qy, seg) => {
+        const ang = Math.atan2(qy - seg.cy, qx - seg.cx);
+        if (angOnArc(ang, seg.startAng, seg.endAng, seg.dir)) {
+          return Math.abs(Math.hypot(qx - seg.cx, qy - seg.cy) - seg.r);
+        }
+        return Math.min(Math.hypot(qx - seg.x1, qy - seg.y1), Math.hypot(qx - seg.x2, qy - seg.y2));
+      };
+
+      const holes = [];
+      if (Array.isArray(d.holes)) {
+        for (let i = 0; i < d.holes.length; i++) {
+          const h = d.holes[i];
+          const hx = Number(h.x), hy = Number(h.y), dia = Number(h.dia);
+          if (!Number.isFinite(hx) || !Number.isFinite(hy) || !Number.isFinite(dia) || dia <= 0) {
+            errors.push(`Invalid "holes[${i}]": x, y, and dia (> 0) are required.`);
+            badFields.push('holes');
+            continue;
+          }
+          if (!pointInPoly(hx, hy, sampledPoly)) {
+            errors.push(`Hole ${i + 1} at (${hx}, ${hy}) lies outside the profile outline.`);
+            badFields.push('holes');
+            continue;
+          }
+          let minEdgeDist = Infinity;
+          for (const seg of segments) {
+            const dist = seg.kind === 'line' ? distPointToSeg(hx, hy, seg.x1, seg.y1, seg.x2, seg.y2) : distPointToArc(hx, hy, seg);
+            if (dist < minEdgeDist) minEdgeDist = dist;
+          }
+          if (minEdgeDist < (dia / 2) + 1.0 - 1e-6) {
+            errors.push(`Hole ${i + 1} (dia ${dia} mm) requires >= 1.0 mm clearance to the boundary (found ${(minEdgeDist - dia / 2).toFixed(2)} mm).`);
+            badFields.push('holes');
+            continue;
+          }
+          holes.push({ x: hx, y: hy, dia });
+          areaMm2 -= Math.PI * (dia / 2) * (dia / 2);
+        }
+        for (let i = 0; i < holes.length; i++) {
+          for (let j = i + 1; j < holes.length; j++) {
+            const cDist = Math.hypot(holes[i].x - holes[j].x, holes[i].y - holes[j].y);
+            const minC = (holes[i].dia / 2) + (holes[j].dia / 2) + 1.0;
+            if (cDist < minC - 1e-6) {
+              errors.push(`Hole ${i + 1} and Hole ${j + 1} require >= 1.0 mm edge clearance.`);
+              badFields.push('holes');
+            }
+          }
+        }
+      }
+
+      if (errors.length > 0) {
+        return { ok: false, errors, badFields: [...new Set(badFields)], warnings, checksPassed };
+      }
+
+      const density = this.readNumStrict(d, ['density']).value || 2.81;
+      const volumeMm3 = areaMm2 * thk;
+      const massKg = (volumeMm3 / 1000) * (density / 1000);
+      const spec = {
+        shape: 'PROFILE',
+        type: 'PROFILE',
+        units: 'mm',
+        plane,
+        partNumber: this.readStr(d, ['partNumber', 'part_no', 'partNo', 'pn'], 'SW-PROF-001'),
+        rev: this.readStr(d, ['rev', 'revision'], 'A'),
+        title: this.readStr(d, ['title', 'name', 'partName'], 'PROFILE_PART'),
+        subtitle: this.readStr(d, ['subtitle', 'description'], ''),
+        material: this.readStr(d, ['material', 'materialSpec'], 'AL 7075-T6'),
+        density,
+        drawn: this.readStr(d, ['drawn', 'drawnBy'], 'Engineer'),
+        date: this.readStr(d, ['date'], new Date().toISOString().slice(0, 10)),
+        thk,
+        width: Number((maxX - minX).toFixed(4)),
+        height: Number((maxY - minY).toFixed(4)),
+        points: pts,
+        holes,
+        profileGeom: {
+          points: pts,
+          segments,
+          bbox: { minX, maxX, minY, maxY, width: maxX - minX, height: maxY - minY },
+          areaMm2: Number(areaMm2.toFixed(6)),
+          volumeMm3: Number(volumeMm3.toFixed(4)),
+          massKg: Number(massKg.toFixed(6))
+        }
+      };
+
+      checksPassed.push('Dimensions > 0', 'Profile Closed & Non-Intersecting');
+      if (holes.length > 0) checksPassed.push('Holes Fit (>= 1 mm Clearance)');
+      return { ok: true, spec, warnings, checksPassed };
+    },
+
     normalizeAndValidate(d, format) {
       const errors = [];
       const badFields = [];
@@ -42,6 +399,7 @@
       }
 
       let shape = '';
+      if (shapeRaw.includes('PROF') || Array.isArray(d.points)) return this.validateProfile(d);
       if (shapeRaw.includes('CIRC')) shape = 'CIRCULAR';
       else if (shapeRaw.includes('RECT')) shape = 'RECTANGULAR';
       else if (wProbe.found || hProbe.found) shape = 'RECTANGULAR';

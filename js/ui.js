@@ -1222,6 +1222,47 @@ Then list EVERY legible feature prefixed with "Feature:" (organized by view if m
       }
     });
 
+    document.getElementById('draftProfileBtn')?.addEventListener('click', () => {
+      const raw = document.getElementById('jsonConvInput')?.value || '';
+      const res = ParserModule.draftProfileFromText(raw);
+      const statusEl = document.getElementById('draftStatusMsg');
+      const wrapEl = document.getElementById('draftPreviewWrap');
+      const tbodyEl = document.getElementById('draftPreviewTableBody');
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = res.error;
+          statusEl.className = 'text-[11px] font-medium px-2 py-1 rounded bg-rose-950/70 text-rose-300 border border-rose-700/60';
+        }
+        if (tbodyEl) tbodyEl.innerHTML = '';
+        if (wrapEl) {
+          wrapEl.classList.add('hidden');
+          wrapEl.hidden = true;
+        }
+        showToast(res.error);
+        return;
+      }
+      if (statusEl) {
+        statusEl.textContent = res.closureMessage;
+        statusEl.className = res.closed
+          ? 'text-[11px] font-medium px-2 py-1 rounded bg-emerald-950/70 text-emerald-300 border border-emerald-700/60'
+          : 'text-[11px] font-medium px-2 py-1 rounded bg-amber-950/70 text-amber-300 border border-amber-700/60';
+      }
+      if (tbodyEl && wrapEl) {
+        tbodyEl.innerHTML = res.segments.map(s => `
+          <tr>
+            <td class="px-2 py-1 text-slate-400">${s.segment}</td>
+            <td class="px-2 py-1">${s.x.toFixed(2)}</td>
+            <td class="px-2 py-1">${s.y.toFixed(2)}</td>
+            <td class="px-2 py-1">${s.length.toFixed(2)}</td>
+            <td class="px-2 py-1 text-cyan-300">${s.angle.toFixed(2)}&deg;</td>
+          </tr>`).join('');
+        wrapEl.hidden = false;
+        wrapEl.classList.remove('hidden');
+      }
+      designInput.value = JSON.stringify(res.profile, null, 2);
+      showToast('Drafted absolute PROFILE points into Design Data Input. Review and click Generate.');
+    });
+
     document.getElementById('convertToJsonBtn').addEventListener('click', () => {
       const textVal = document.getElementById('jsonConvInput').value.trim();
       if (!textVal) {
@@ -1518,6 +1559,16 @@ Then list EVERY legible feature prefixed with "Feature:" (organized by view if m
       previewMode = '2d';
       document.getElementById('preview2dBtn').className = 'px-2 py-0.5 text-[10px] font-medium rounded bg-blue-600 text-white';
       document.getElementById('previewIsoBtn').className = 'px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white';
+      if (state.parsed) renderParamsAndSchematic(state.parsed);
+    });
+    document.getElementById('toggleAnglesBtn')?.addEventListener('click', () => {
+      showEdgeAngles = !showEdgeAngles;
+      const btn = document.getElementById('toggleAnglesBtn');
+      if (btn) {
+        btn.className = showEdgeAngles
+          ? 'px-2 py-0.5 text-[10px] font-medium rounded bg-blue-600/25 text-blue-300 border border-blue-500/30'
+          : 'px-2 py-0.5 text-[10px] font-medium rounded bg-slate-800 text-slate-300 border border-slate-700 hover:text-white';
+      }
       if (state.parsed) renderParamsAndSchematic(state.parsed);
     });
 

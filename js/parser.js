@@ -173,6 +173,190 @@
         }
 
         return { ok: false, format: 'UNRECOGNIZED', error: 'No valid engineering dimensions found. Enter width/length/thickness or OD/thickness.' };
+      },
+
+      computeSegmentTable(points, closeLoop = true) {
+        if (!Array.isArray(points) || points.length < 2) return [];
+        const rows = [];
+        const count = closeLoop ? points.length : points.length - 1;
+        for (let i = 0; i < count; i++) {
+          const p1 = points[i];
+          const p2 = points[(i + 1) % points.length];
+          const dx = Number(p2.x) - Number(p1.x);
+          const dy = Number(p2.y) - Number(p1.y);
+          const length = Math.hypot(dx, dy);
+          let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+          if (angle < 0) angle += 360;
+          if (angle >= 359.99995) angle = 0;
+          rows.push({
+            segment: i + 1,
+            x: Number(Number(p2.x).toFixed(4)),
+            y: Number(Number(p2.y).toFixed(4)),
+            length: Number(length.toFixed(2)),
+            angle: Number(angle.toFixed(2))
+          });
+        }
+        return rows;
+      },
+
+      draftProfileFromText(raw) {
+        const text = String(raw || '');
+        if (!text.trim()) {
+          return {
+            ok: false,
+            error: 'Enter one step per line (e.g. x+20,y+15, dx 20 dy 15, right 20, 25<36.87, or angle 36.87 length 25).'
+          };
+        }
+
+        const rawLines = text.split(/\r?\n|;/);
+        let cx = 0, cy = 0;
+        const pts = [{ x: 0, y: 0, fillet: 0, chamfer: 0 }];
+        const segments = [];
+        let thk = 50;
+
+        for (let i = 0; i < rawLines.length; i++) {
+          const lineNum = i + 1;
+          const tok = rawLines[i].trim();
+          if (!tok || tok.startsWith('#') || tok.startsWith('//')) continue;
+
+          // Reject ambiguous phrases or bare coordinates that could be absolute or relative
+          if (/\b(start\s+at|take\s+the\s+angle|go\s+to|move\s+to|from\s+\(|at\s+\(|approx|about|around|maybe)\b/i.test(tok) || /[?~]/.test(tok)) {
+            return { ok: false, error: `Line ${lineNum}: "${tok}" is unclear — write an explicit relative move (e.g. x+20,y+15, right 20, 25<36.87, or angle 36.87 length 25).` };
+          }
+          if (/^\(?\s*-?\d+(?:\.\d+)?\s*[,\s]\s*-?\d+(?:\.\d+)?\s*\)?$/.test(tok)) {
+            return { ok: false, error: `Line ${lineNum}: "${tok}" is ambiguous (could be absolute or relative) — use x+dx,y+dy or dx ... dy ... instead.` };
+          }
+
+          // Optional thickness directive
+          const zMatch = tok.match(/^(?:thk|thickness|z)\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)\s*(?:mm)?$/i);
+          if (zMatch) {
+            thk = Number(zMatch[1]);
+            continue;
+          }
+
+          let dx = null, dy = null;
+
+          // 1. Diagonal move: x+20,y+15 or x+20 y+15 (explicit +/- required)
+          const diagXY = tok.match(/^x\s*([+-]\s*\d+(?:\.\d+)?)\s*(?:mm)?(?:\s*,\s*|\s+)y\s*([+-]\s*\d+(?:\.\d+)?)\s*(?:mm)?$/i);
+          const diagYX = !diagXY && tok.match(/^y\s*([+-]\s*\d+(?:\.\d+)?)\s*(?:mm)?(?:\s*,\s*|\s+)x\s*([+-]\s*\d+(?:\.\d+)?)\s*(?:mm)?$/i);
+          const diagDxDy = !diagXY && !diagYX && tok.match(/^dx\s*[:=]?\s*([+-]?\s*\d+(?:\.\d+)?)\s*(?:mm)?(?:\s*,\s*|\s+)dy\s*[:=]?\s*([+-]?\s*\d+(?:\.\d+)?)\s*(?:mm)?$/i);
+          const diagDyDx = !diagXY && !diagYX && !diagDxDy && tok.match(/^dy\s*[:=]?\s*([+-]?\s*\d+(?:\.\d+)?)\s*(?:mm)?(?:\s*,\s*|\s+)dx\s*[:=]?\s*([+-]?\s*\d+(?:\.\d+)?)\s*(?:mm)?$/i);
+
+          if (diagXY) {
+            dx = Number(diagXY[1].replace(/\s+/g, ''));
+            dy = Number(diagXY[2].replace(/\s+/g, ''));
+          } else if (diagYX) {
+            dy = Number(diagYX[1].replace(/\s+/g, ''));
+            dx = Number(diagYX[2].replace(/\s+/g, ''));
+          } else if (diagDxDy) {
+            dx = Number(diagDxDy[1].replace(/\s+/g, ''));
+            dy = Number(diagDxDy[2].replace(/\s+/g, ''));
+          } else if (diagDyDx) {
+            dy = Number(diagDyDx[1].replace(/\s+/g, ''));
+            dx = Number(diagDyDx[2].replace(/\s+/g, ''));
+          }
+
+          // 2. Single-axis move: x+20, y-15, dx 20, dy -15, right 20, left 20, up 20, down 20
+          if (dx === null) {
+            const relX = tok.match(/^x\s*([+-]\s*\d+(?:\.\d+)?)\s*(?:mm)?$/i);
+            const relY = !relX && tok.match(/^y\s*([+-]\s*\d+(?:\.\d+)?)\s*(?:mm)?$/i);
+            const dX = !relX && !relY && tok.match(/^dx\s*[:=]?\s*([+-]?\s*\d+(?:\.\d+)?)\s*(?:mm)?$/i);
+            const dY = !relX && !relY && !dX && tok.match(/^dy\s*[:=]?\s*([+-]?\s*\d+(?:\.\d+)?)\s*(?:mm)?$/i);
+            const dirMove = !relX && !relY && !dX && !dY && tok.match(/^(right|left|up|down)\s+(\d+(?:\.\d+)?)\s*(?:mm)?$/i);
+
+            if (relX) { dx = Number(relX[1].replace(/\s+/g, '')); dy = 0; }
+            else if (relY) { dx = 0; dy = Number(relY[1].replace(/\s+/g, '')); }
+            else if (dX) { dx = Number(dX[1].replace(/\s+/g, '')); dy = 0; }
+            else if (dY) { dx = 0; dy = Number(dY[1].replace(/\s+/g, '')); }
+            else if (dirMove) {
+              const dir = dirMove[1].toLowerCase();
+              const val = Number(dirMove[2]);
+              if (dir === 'right') { dx = val; dy = 0; }
+              else if (dir === 'left') { dx = -val; dy = 0; }
+              else if (dir === 'up') { dx = 0; dy = val; }
+              else if (dir === 'down') { dx = 0; dy = -val; }
+            }
+          }
+
+          // 3. Polar move: 25<36.87, @25<36.87, angle 36.87 length 25 (0 deg = +X, CCW+)
+          if (dx === null) {
+            const polarSym = tok.match(/^@?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\s*<\s*(-?\d+(?:\.\d+)?)\s*(?:°|deg)?$/i);
+            const polarWords1 = !polarSym && tok.match(/^angle\s*[:=]?\s*(-?\d+(?:\.\d+)?)\s*(?:°|deg)?[\s,]+(?:len|length)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:mm)?$/i);
+            const polarWords2 = !polarSym && !polarWords1 && tok.match(/^(?:len|length)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:mm)?[\s,]+angle\s*[:=]?\s*(-?\d+(?:\.\d+)?)\s*(?:°|deg)?$/i);
+
+            let len = null, degVal = null;
+            if (polarSym) { len = Number(polarSym[1]); degVal = Number(polarSym[2]); }
+            else if (polarWords1) { degVal = Number(polarWords1[1]); len = Number(polarWords1[2]); }
+            else if (polarWords2) { len = Number(polarWords2[1]); degVal = Number(polarWords2[2]); }
+
+            if (len !== null) {
+              const rad = (degVal * Math.PI) / 180;
+              dx = len * Math.cos(rad);
+              dy = len * Math.sin(rad);
+            }
+          }
+
+          if (dx === null || dy === null || !Number.isFinite(dx) || !Number.isFinite(dy)) {
+            return {
+              ok: false,
+              error: `Line ${lineNum}: "${tok}" is unclear — use x+dx,y+dy, dx ... dy ..., right/left/up/down, 25<36.87, @25<36.87, or angle A length L.`
+            };
+          }
+
+          const segLen = Math.hypot(dx, dy);
+          if (segLen < 0.01) {
+            return { ok: false, error: `Line ${lineNum}: "${tok}" has zero length (< 0.01 mm).` };
+          }
+          let segAngle = (Math.atan2(dy, dx) * 180) / Math.PI;
+          if (segAngle < 0) segAngle += 360;
+          if (segAngle >= 359.99995) segAngle = 0;
+
+          cx = Number((cx + dx).toFixed(4));
+          cy = Number((cy + dy).toFixed(4));
+          pts.push({ x: cx, y: cy, fillet: 0, chamfer: 0 });
+          segments.push({
+            segment: segments.length + 1,
+            x: cx,
+            y: cy,
+            length: Number(segLen.toFixed(2)),
+            angle: Number(segAngle.toFixed(2))
+          });
+        }
+
+        if (pts.length < 3) {
+          return { ok: false, error: 'Enter at least 2 moves from the origin (3 points) to draft a profile.' };
+        }
+
+        const last = pts[pts.length - 1];
+        const gapX = Number(last.x.toFixed(2));
+        const gapY = Number(last.y.toFixed(2));
+        const closed = Math.hypot(last.x, last.y) <= 0.01;
+        const closureMessage = closed
+          ? 'Closed at origin (0, 0)'
+          : `Does not close: gap X = ${gapX.toFixed(2)}, Y = ${gapY.toFixed(2)} mm`;
+
+        return {
+          ok: true,
+          closed,
+          gapX,
+          gapY,
+          closureMessage,
+          angleConvention: '0° = +X, counter-clockwise positive',
+          segments,
+          profile: {
+            type: 'PROFILE',
+            units: 'mm',
+            plane: 'Front Plane',
+            partNumber: 'SW-PROF-DRAFT',
+            rev: 'A',
+            title: 'DRAFT_PROFILE',
+            material: 'AL 7075-T6',
+            density: 2.81,
+            thk,
+            points: pts,
+            holes: []
+          }
+        };
       }
     };
 

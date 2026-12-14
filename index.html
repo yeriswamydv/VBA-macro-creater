@@ -235,6 +235,7 @@
           <button type="button" data-preset="flange" class="preset-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/30 hover:bg-blue-500/30 transition">JSON</button>
           <button type="button" data-preset="plate" class="preset-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition">CSV</button>
           <button type="button" data-preset="freestyle" class="preset-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition">Text Style (Notes)</button>
+          <button type="button" data-preset="profile" class="preset-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition">Profile</button>
         </div>
 
         <!-- Validation Status -->
@@ -380,13 +381,47 @@
 
       <textarea id="jsonConvInput" rows="3" placeholder="Or describe your part in free-style text (e.g., Width 150, length 200, thickness 25, counterbore on 4 corners edge TYP 25mm 20*10)..." class="mono w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"></textarea>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <button id="readImgToTextBtn" type="button" class="py-2 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition">
           1. Read Image &rarr; Free-Style Text
         </button>
         <button id="convertToJsonBtn" type="button" class="py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">
           2. Convert Text &rarr; JSON Script
         </button>
+        <button id="draftProfileBtn" type="button" class="py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition">
+          Draft Profile &rarr; Abs JSON
+        </button>
+      </div>
+
+      <div id="draftHelperPanel" class="bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-[11px] text-slate-300 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-1">
+          <span class="font-semibold text-slate-200">Draft Profile Grammar (1 step = 1 segment)</span>
+          <span class="text-cyan-400 font-mono">0&deg; = +X, CCW+</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[10px] text-slate-400 font-mono">
+          <div><span class="text-slate-200">x+20,y+15</span> or <span class="text-slate-200">dx 20 dy 15</span>: diagonal</div>
+          <div><span class="text-slate-200">x+20</span> or <span class="text-slate-200">right 20</span> (left/up/down): axis</div>
+          <div><span class="text-slate-200">25&lt;36.87</span>, <span class="text-slate-200">@25&lt;36.87</span>, <span class="text-slate-200">angle 36.87 length 25</span></div>
+        </div>
+        <div id="draftStatusMsg" class="hidden text-[11px] font-medium px-2 py-1 rounded"></div>
+        <div id="draftPreviewWrap" class="hidden overflow-x-auto border border-slate-800 rounded">
+          <div class="px-2 py-1 bg-slate-900 text-[10px] text-slate-400 border-b border-slate-800 flex items-center justify-between">
+            <span>Drafted Points &amp; Segments</span>
+            <span class="font-mono text-cyan-400">Angle convention: 0&deg; = +X, counter-clockwise positive</span>
+          </div>
+          <table class="w-full text-left border-collapse text-[11px] font-mono">
+            <thead class="bg-slate-900/70 text-slate-400">
+              <tr>
+                <th class="px-2 py-1">#</th>
+                <th class="px-2 py-1">Abs X</th>
+                <th class="px-2 py-1">Abs Y</th>
+                <th class="px-2 py-1">Length (mm)</th>
+                <th class="px-2 py-1">Angle (&deg;)</th>
+              </tr>
+            </thead>
+            <tbody id="draftPreviewTableBody" class="divide-y divide-slate-800/70 text-slate-200"></tbody>
+          </table>
+        </div>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -546,6 +581,7 @@
                     <button id="previewIsoBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded bg-blue-600 text-white">3D Iso</button>
                     <button id="preview2dBtn" type="button" class="px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">2D Top</button>
                   </div>
+                  <button id="toggleAnglesBtn" type="button" title="Show segment angles in 2D Top" class="hidden px-2 py-0.5 text-[10px] font-medium rounded bg-slate-800 text-slate-300 border border-slate-700 hover:text-white">Angles</button>
                   <div id="previewZoomBtns" class="inline-flex rounded-md bg-slate-800 p-0.5 border border-slate-700">
                     <button id="zoomOutBtn" type="button" title="Zoom Out" class="px-2 py-0.5 text-[10px] font-bold rounded text-slate-300 hover:text-white">&minus;</button>
                     <button id="zoomResetBtn" type="button" title="Reset View" class="px-2 py-0.5 text-[10px] font-medium rounded text-slate-300 hover:text-white">Fit</button>

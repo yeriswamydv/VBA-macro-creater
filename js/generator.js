@@ -3,13 +3,13 @@
 // =========================================================================
     // MODULE 3: MODULAR VBA GENERATOR (PER-FEATURE FUNCTIONS)
     // =========================================================================
-    const MACROFORGE_VERSION = '2.5.0';
+    const MACROFORGE_VERSION = '2.6.0';
 
     function computeSpecFingerprint(spec) {
       const s = JSON.stringify({
-        shape: spec.shape, od: spec.od, bore: spec.bore, thk: spec.thk,
+        shape: spec.shape, plane: spec.plane, od: spec.od, bore: spec.bore, thk: spec.thk,
         width: spec.width, height: spec.height, pockets: spec.pockets,
-        holes: spec.holes, holeQty: spec.holeQty, holeDia: spec.holeDia
+        points: spec.points, holes: spec.holes, holeQty: spec.holeQty, holeDia: spec.holeDia
       });
       let h = 2166136261;
       for (let i = 0; i < s.length; i++) {
@@ -20,6 +20,9 @@
     }
 
     function computeExpectedMassKg(spec) {
+      if (spec.shape === 'PROFILE' && spec.profileGeom) {
+        return Math.max(0.0001, spec.profileGeom.massKg);
+      }
       const density = Number(spec.density || 2.7);
       let volMm3 = 0;
       if (spec.shape === 'CIRCULAR') {
@@ -123,10 +126,13 @@
         lines.push(`    currentStep = "Creating New Part Document"`);
         lines.push(`    Dim partTpl As String`);
         lines.push(`    partTpl = swApp.GetUserPreferenceStringValue(swUserPreferenceStringValue_e.swDefaultTemplatePart)`);
-        lines.push(`    If partTpl = "" Then Err.Raise vbObjectError + 101, , "Default Part template not configured."`);
-        lines.push(``);
-        lines.push(`    Set swModel = swApp.NewDocument(partTpl, 0, 0, 0)`);
-        lines.push(`    If swModel Is Nothing Then Err.Raise vbObjectError + 102, , "Failed to create Part document."`);
+        lines.push(`    If partTpl = "" Then partTpl = swApp.GetDocumentTemplate(swDocumentTypes_e.swDocPART, "", 0, 0, 0)`);
+        lines.push(`    If partTpl <> "" Then Set swModel = swApp.NewDocument(partTpl, 0, 0, 0)`);
+        lines.push(`    If swModel Is Nothing Then Set swModel = swApp.NewPart()`);
+        lines.push(`    If swModel Is Nothing Then`);
+        lines.push(`        MsgBox "No part template found. In SolidWorks go to Tools -> Options -> Default Templates and set Parts.", vbExclamation, "SW MacroForge v${MACROFORGE_VERSION}"`);
+        lines.push(`        Exit Sub`);
+        lines.push(`    End If`);
         lines.push(`    swModel.Extension.SetUserPreferenceInteger swUserPreferenceIntegerValue_e.swUnitSystem, 0, swUnitSystem_e.swUnitSystem_MMGS`);
         lines.push(``);
         lines.push(`    Set swSketchMgr = swModel.SketchManager`);
@@ -191,6 +197,38 @@
       },
 
       genBaseFeature(spec, scale) {
+        if (spec.shape === 'PROFILE' && spec.profileGeom) {
+          const planeName = spec.plane || 'Front Plane';
+          const lines = [
+            `    ' --- 3. BASE GEOMETRY (PROFILE on ${planeName}) ---`,
+            `    currentStep = "Selecting ${planeName} for Sketch_Profile"`,
+            `    bRet = SelectRefPlaneByName(swModel, "${planeName}")`,
+            `    If Not bRet And swModel.SelectionManager.GetSelectedObjectCount2(-1) = 0 Then Err.Raise vbObjectError + 103, , "Could not select '${planeName}'."`,
+            `    swSketchMgr.AddToDB = True`,
+            `    swSketchMgr.InsertSketch True`,
+            `    currentStep = "Drawing Sketch_Profile (${spec.profileGeom.segments.length} segments)"`
+          ];
+          for (const seg of spec.profileGeom.segments) {
+            if (seg.kind === 'line') {
+              lines.push(`    swSketchMgr.CreateLine (${seg.x1.toFixed(6)}#)${scale}, (${seg.y1.toFixed(6)}#)${scale}, 0, (${seg.x2.toFixed(6)}#)${scale}, (${seg.y2.toFixed(6)}#)${scale}, 0`);
+            } else {
+              lines.push(`    swSketchMgr.CreateArc (${seg.cx.toFixed(6)}#)${scale}, (${seg.cy.toFixed(6)}#)${scale}, 0, (${seg.x1.toFixed(6)}#)${scale}, (${seg.y1.toFixed(6)}#)${scale}, 0, (${seg.x2.toFixed(6)}#)${scale}, (${seg.y2.toFixed(6)}#)${scale}, 0, ${seg.dir}`);
+            }
+          }
+          lines.push(`    swSketchMgr.AddToDB = False`);
+          lines.push(`    swModel.Extension.SelectAll`);
+          lines.push(`    swModel.SketchAddConstraints "sgFIXED"`);
+          lines.push(`    swModel.ClearSelection2 True`);
+          lines.push(`    swSketchMgr.InsertSketch True`);
+          lines.push(`    Dim skProf As SldWorks.Feature: Set skProf = swModel.FeatureByPositionReverse(0)`);
+          lines.push(`    If Not skProf Is Nothing Then skProf.Name = "Sketch_Profile"`);
+          lines.push(`    currentStep = "Extruding Base_Boss (${spec.thk} mm along ${planeName} normal)"`);
+          lines.push(`    Set swFeat = swFeatMgr.FeatureExtrusion2(True, False, False, 0, 0, ${spec.thk.toFixed(4)}#${scale}, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, 0, 0, False)`);
+          lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + 104, , "Base_Boss extrusion failed."`);
+          lines.push(`    swFeat.Name = "Base_Boss"`);
+          lines.push(``);
+          return lines;
+        }
         const lines = [
           `    ' --- 3. BASE GEOMETRY (${spec.shape}) ---`,
           `    currentStep = "Selecting Top Plane for Base Feature"`,
@@ -290,6 +328,27 @@
 
       genHoles(spec, scale) {
         const lines = [];
+        if (spec.shape === 'PROFILE') {
+          if (spec.holes && spec.holes.length > 0) {
+            const planeName = spec.plane || 'Front Plane';
+            lines.push(`    ' --- PROFILE THROUGH HOLES (${spec.holes.length}x) ---`);
+            lines.push(`    currentStep = "Creating Holes_Profile"`);
+            lines.push(`    bRet = SelectRefPlaneByName(swModel, "${planeName}")`);
+            lines.push(`    If Not bRet And swModel.SelectionManager.GetSelectedObjectCount2(-1) = 0 Then Err.Raise vbObjectError + 115, , "Plane selection failed for Holes_Profile."`);
+            lines.push(`    swSketchMgr.AddToDB = True`);
+            lines.push(`    swSketchMgr.InsertSketch True`);
+            spec.holes.forEach((h) => {
+              lines.push(`    swSketchMgr.CreateCircleByRadius (${Number(h.x).toFixed(6)}#)${scale}, (${Number(h.y).toFixed(6)}#)${scale}, 0, (${Number(h.dia).toFixed(6)}# / 2#)${scale}`);
+            });
+            lines.push(`    swSketchMgr.AddToDB = False`);
+            lines.push(`    swSketchMgr.InsertSketch True`);
+            lines.push(`    Set swFeat = swFeatMgr.FeatureCut4(False, False, False, swEndCondThroughAll, swEndCondThroughAll, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)`);
+            lines.push(`    If swFeat Is Nothing Then Err.Raise vbObjectError + 116, , "Holes_Profile cut failed."`);
+            lines.push(`    swFeat.Name = "Holes_Profile"`);
+            lines.push(``);
+          }
+          return lines;
+        }
         if (spec.holes && spec.holes.length > 0) {
           spec.holes.forEach((h, idx) => {
             const isThru = !h.depth;
@@ -455,6 +514,9 @@
         }
         const expX = spec.shape === 'CIRCULAR' ? spec.od : spec.width;
         const expY = spec.shape === 'CIRCULAR' ? spec.od : spec.height;
+        const isProf = spec.shape === 'PROFILE' && spec.profileGeom;
+        const pPlane = spec.plane || 'Front Plane';
+        const envTol = isProf ? '0.05' : '1#';
         lines.push(`    ' --- REBUILD, SELF-CHECK & ZOOM ---`);
         lines.push(`    currentStep = "Rebuilding Part & Zooming to Fit"`);
         lines.push(`    swApp.SetUserPreferenceToggle swUserPreferenceToggle_e.swInputDimValOnCreate, prevDimPrompt`);
@@ -464,21 +526,36 @@
         lines.push(`    chkReport = "SW MacroForge v${MACROFORGE_VERSION} Build Report (${spec.partNumber})" & vbCrLf`);
         lines.push(`    On Error Resume Next`);
         lines.push(`    currentStep = "Self-Check: Bounding Box"`);
-        lines.push(`    Dim vBox As Variant, bx As Double, by As Double, bz As Double`);
+        lines.push(`    Dim vBox As Variant, bx As Double, by As Double, bz As Double, boxU As Double, boxV As Double, boxT As Double`);
         lines.push(`    vBox = swPartDoc.GetPartBox(True)`);
         lines.push(`    If Err.Number = 0 And IsArray(vBox) Then`);
         lines.push(`        bx = Abs(vBox(3) - vBox(0)) * 1000#: by = Abs(vBox(5) - vBox(2)) * 1000#: bz = Abs(vBox(4) - vBox(1)) * 1000#`);
-        lines.push(`        chkReport = chkReport & "Envelope X: " & Format(bx, "0.0") & " mm (Expected ${expX} mm) -> " & IIf(Abs(bx - ${expX}) < 1#, "PASS", "FAIL") & vbCrLf`);
-        lines.push(`        chkReport = chkReport & "Envelope Y: " & Format(by, "0.0") & " mm (Expected ${expY} mm) -> " & IIf(Abs(by - ${expY}) < 1#, "PASS", "FAIL") & vbCrLf`);
-        lines.push(`        chkReport = chkReport & "Thickness Z: " & Format(bz, "0.0") & " mm (Expected ${spec.thk} mm) -> " & IIf(Abs(bz - ${spec.thk}) < 0.5, "PASS", "FAIL") & vbCrLf`);
+        if (isProf) {
+          if (pPlane === 'Top Plane') {
+            lines.push(`        boxU = bx: boxV = bz: boxT = by`);
+          } else if (pPlane === 'Right Plane') {
+            lines.push(`        boxU = bz: boxV = by: boxT = bx`);
+          } else {
+            lines.push(`        boxU = bx: boxV = by: boxT = bz`);
+          }
+          lines.push(`        chkReport = chkReport & "Envelope U: " & Format(boxU, "0.00") & " mm (Expected ${expX.toFixed(2)} mm) -> " & IIf(Abs(boxU - ${expX.toFixed(2)}) <= 0.05, "PASS", "FAIL") & vbCrLf`);
+          lines.push(`        chkReport = chkReport & "Envelope V: " & Format(boxV, "0.00") & " mm (Expected ${expY.toFixed(2)} mm) -> " & IIf(Abs(boxV - ${expY.toFixed(2)}) <= 0.05, "PASS", "FAIL") & vbCrLf`);
+          lines.push(`        chkReport = chkReport & "Thickness (${pPlane} Normal): " & Format(boxT, "0.00") & " mm (Expected ${spec.thk.toFixed(2)} mm) -> " & IIf(Abs(boxT - ${spec.thk.toFixed(2)}) <= 0.05, "PASS", "FAIL") & vbCrLf`);
+        } else {
+          lines.push(`        chkReport = chkReport & "Envelope X: " & Format(bx, "0.0") & " mm (Expected ${expX} mm) -> " & IIf(Abs(bx - ${expX}) < 1#, "PASS", "FAIL") & vbCrLf`);
+          lines.push(`        chkReport = chkReport & "Envelope Y: " & Format(by, "0.0") & " mm (Expected ${expY} mm) -> " & IIf(Abs(by - ${expY}) < 1#, "PASS", "FAIL") & vbCrLf`);
+          lines.push(`        chkReport = chkReport & "Thickness Z: " & Format(bz, "0.0") & " mm (Expected ${spec.thk} mm) -> " & IIf(Abs(bz - ${spec.thk}) < 0.5, "PASS", "FAIL") & vbCrLf`);
+        }
         lines.push(`    Else`);
         lines.push(`        chkReport = chkReport & "Bounding Box: WARN (" & Err.Description & ")" & vbCrLf`);
         lines.push(`        Err.Clear`);
         lines.push(`    End If`);
         const expMass = computeExpectedMassKg(spec);
-        const massTol = Math.max(0.05, expMass * 0.01);
+        const massTol = isProf ? Math.max(0.002, expMass * 0.01) : Math.max(0.05, expMass * 0.01);
         const expectedHoleFeats = [];
-        if (spec.holes && spec.holes.length > 0) {
+        if (isProf) {
+          if (spec.holes && spec.holes.length > 0) expectedHoleFeats.push('Holes_Profile');
+        } else if (spec.holes && spec.holes.length > 0) {
           spec.holes.forEach((h, idx) => expectedHoleFeats.push(`Holes_${h.tag || (idx + 1)}`));
         } else if (spec.shape === 'RECTANGULAR' && spec.rectHoles && spec.rectHoles.length > 0) {
           spec.rectHoles.forEach((rh, idx) => expectedHoleFeats.push(`Holes_${rh.tag || String.fromCharCode(65 + idx)}`));
@@ -491,6 +568,12 @@
         lines.push(`    Dim mp As Object, swMass As Double, massStatus As String`);
         lines.push(`    Set mp = swModel.Extension.CreateMassProperty2()`);
         lines.push(`    If Err.Number = 0 And Not mp Is Nothing Then`);
+        if (isProf) {
+          const expVol = spec.profileGeom.volumeMm3;
+          const volTol = Math.max(10, expVol * 0.01);
+          lines.push(`        Dim swVolMm3 As Double: swVolMm3 = mp.Volume * 1000000000#`);
+          lines.push(`        chkReport = chkReport & "Volume: " & Format(swVolMm3, "0.0") & " mm3 (Expected ${expVol.toFixed(1)} mm3, +/-1%) -> " & IIf(Abs(swVolMm3 - ${expVol.toFixed(1)}) <= ${volTol.toFixed(1)}, "PASS", "FAIL") & vbCrLf`);
+        }
         lines.push(`        swMass = mp.Mass`);
         lines.push(`        If Abs(swMass - ${expMass.toFixed(2)}) <= ${massTol.toFixed(2)} Then`);
         lines.push(`            massStatus = "PASS"`);
@@ -525,6 +608,20 @@
           lines.push(`    End If`);
         }
         lines.push(`    chkReport = chkReport & "Cut Feature Count: " & cutFeatCount & " (Expected >= ${expectedCutFeats}) -> " & IIf(cutFeatCount >= ${expectedCutFeats}, "PASS", "FAIL") & vbCrLf`);
+        if (isProf) {
+          lines.push(`    Dim fBaseChk As SldWorks.Feature: Set fBaseChk = swModel.FeatureByName("Base_Boss")`);
+          lines.push(`    chkReport = chkReport & "Base_Boss: " & IIf(Not fBaseChk Is Nothing, "PASS", "FAIL") & vbCrLf`);
+          lines.push(`    Dim skChkFeat As SldWorks.Feature, skObj As SldWorks.Sketch, skSt As Long, skStStr As String`);
+          lines.push(`    Set skChkFeat = swModel.FeatureByName("Sketch_Profile")`);
+          lines.push(`    If Not skChkFeat Is Nothing Then`);
+          lines.push(`        Set skObj = skChkFeat.GetSpecificFeature2`);
+          lines.push(`        If Not skObj Is Nothing Then`);
+          lines.push(`            skSt = skObj.GetConstrainedStatus()`);
+          lines.push(`            If skSt = 0 Then skStStr = "Fully Defined" ElseIf skSt = 1 Then skStStr = "Under Defined" ElseIf skSt = 2 Then skStStr = "Over Defined" Else skStStr = "Unknown"`);
+          lines.push(`            chkReport = chkReport & "Sketch_Profile State: " & skStStr & vbCrLf`);
+          lines.push(`        End If`);
+          lines.push(`    End If`);
+        }
         lines.push(`    chkReport = chkReport & "Material: " & IIf(matAssigned, "PASS", "WARN (not assigned)")`);
         lines.push(`    On Error GoTo ${opts.useErr ? 'ErrHandler' : '0'}`);
         lines.push(`    MsgBox chkReport, vbInformation, "SW MacroForge v${MACROFORGE_VERSION}"`);
@@ -543,6 +640,20 @@
           lines.push(`    MsgBox errMsg, vbCritical, "SW MacroForge v${MACROFORGE_VERSION} Troubleshooter"`);
         }
         lines.push(`End Sub`);
+        lines.push(``);
+        lines.push(`Private Function SelectRefPlaneByName(swM As SldWorks.ModelDoc2, pName As String) As Boolean`);
+        lines.push(`    Dim f As SldWorks.Feature`);
+        lines.push(`    swM.ClearSelection2 True`);
+        lines.push(`    If swM.Extension.SelectByID2(pName, "PLANE", 0, 0, 0, False, 0, Nothing, 0) Then SelectRefPlaneByName = True: Exit Function`);
+        lines.push(`    Set f = swM.FirstFeature`);
+        lines.push(`    Do While Not f Is Nothing`);
+        lines.push(`        If f.GetTypeName2 = "RefPlane" And StrComp(f.Name, pName, vbTextCompare) = 0 Then`);
+        lines.push(`            SelectRefPlaneByName = f.Select2(False, 0): Exit Function`);
+        lines.push(`        End If`);
+        lines.push(`        Set f = f.GetNextFeature`);
+        lines.push(`    Loop`);
+        lines.push(`    SelectRefPlaneByName = False`);
+        lines.push(`End Function`);
         lines.push(``);
         lines.push(`Private Function SelectRefPlane(swM As SldWorks.ModelDoc2, idx As Long) As Boolean`);
         lines.push(`    Dim f As SldWorks.Feature, cnt As Long`);

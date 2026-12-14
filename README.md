@@ -1,4 +1,4 @@
-# SW MacroForge v2.5.0
+# SW MacroForge v2.6.1
 
 100% offline-ready SolidWorks VBA macro generator with 2D/3D preview and strict geometry validation.
 
@@ -8,6 +8,17 @@
 3. Either paste the copied code (`Ctrl+A`, `Ctrl+V`) or import the `.bas` file (**File -> Import File...**), then press **F5** to run.
 
 > The generated macro should be tested in a non-production SolidWorks part before use.
+
+## PROFILE Acceptance Tests (`T1`–`T6`, `Front Plane`, `thk = 50 mm`, `AL 7075-T6` @ `2.81 g/cm³`)
+
+| Case | Input Summary | Expected Area (`mm²`) | Expected Volume (`mm³`) | Expected Mass (`kg`) |
+| --- | --- | --- | --- | --- |
+| **T1** | 10-pt profile: `(0,0) (20,15) (40,0) (60,30) (50,45) (60,75) (30,60) (0,75) (10,45) (0,30)` | `3000.00` | `150,000.00` | `0.4215` |
+| **T2** | Rectangle `60 × 75`, four `R5` fillets | `4478.54` | `223,926.99` | `0.6292` |
+| **T3** | Rectangle `60 × 75`, four `5 mm` chamfers | `4450.00` | `222,500.00` | `0.6252` |
+| **T4** | L-shape `(0,0) (60,0) (60,30) (30,30) (30,75) (0,75)`, `R5` concave fillet at `(30,30)` | `3155.37` | `157,768.25` | `0.4433` |
+| **T5** | Rectangle `60 × 75`, one `Ø10` through hole at `(30, 37.5)` | `4421.46` | `221,073.01` | `0.6212` |
+| **T6** | Stepped U-bracket: `(0,0) (60,0) (60,75) (45,75) (45,15) (30,15) (30,35) (15,35) (15,75) (0,75)` | `3000.00` | `150,000.00` | `0.4215` |
 
 ## Tests
 

@@ -23,6 +23,7 @@
     // 2D SCHEMATIC & PARAMETER CARDS RENDERER
     // =========================================================================
     let previewMode = 'iso';
+    let showEdgeAngles = false;
     let isoYaw = 45;    // degrees around Z
     let isoPitch = 35;  // degrees tilt
 
@@ -506,7 +507,26 @@
       const S = 1.4 / maxDim; // normalize part to ~1.4 world units
       const T = Math.max(spec.thk * S, 0.04);
 
-      if (spec.shape === 'CIRCULAR') {
+      if (spec.shape === 'PROFILE' && spec.profileGeom) {
+        const g = spec.profileGeom;
+        const cx = (g.bbox.minX + g.bbox.maxX) / 2;
+        const cy = (g.bbox.minY + g.bbox.maxY) / 2;
+        const shp = new THREE.Shape();
+        if (g.segments.length > 0) {
+          shp.moveTo((g.segments[0].x1 - cx) * S, (g.segments[0].y1 - cy) * S);
+          for (const seg of g.segments) {
+            if (seg.kind === 'line') {
+              shp.lineTo((seg.x2 - cx) * S, (seg.y2 - cy) * S);
+            } else {
+              shp.absarc((seg.cx - cx) * S, (seg.cy - cy) * S, seg.r * S, seg.startAng, seg.endAng, seg.dir < 0);
+            }
+          }
+        }
+        (spec.holes || []).forEach(h => {
+          shp.holes.push(makeCirclePath((h.x - cx) * S, (h.y - cy) * S, Math.max((h.dia / 2) * S, 0.008), true));
+        });
+        addExtrudedLayer(shp, T, -T / 2, 0x94a3b8);
+      } else if (spec.shape === 'CIRCULAR') {
         const rOut = (spec.od / 2) * S;
         const rIn = (spec.bore / 2) * S;
 
@@ -611,6 +631,14 @@
 
     function renderParamsAndSchematic(spec) {
       const threeWrap = document.getElementById('threePreviewWrap');
+      const anglesBtn = document.getElementById('toggleAnglesBtn');
+      if (anglesBtn) {
+        if (previewMode !== 'iso' && spec.shape === 'PROFILE' && spec.profileGeom) {
+          anglesBtn.classList.remove('hidden');
+        } else {
+          anglesBtn.classList.add('hidden');
+        }
+      }
       if (previewMode === 'iso') {
         schematicDimLabel.textContent = spec.shape === 'CIRCULAR'
           ? `OD ${spec.od} × Bore ${spec.bore} × ${spec.thk} mm`
@@ -627,7 +655,92 @@
         threeWrap.classList.add('hidden');
         schematicSvg.classList.remove('hidden');
       }
-      if (previewMode !== 'iso' && spec.shape === 'CIRCULAR') {
+      if (previewMode !== 'iso' && spec.shape === 'PROFILE' && spec.profileGeom) {
+        const g = spec.profileGeom;
+        schematicDimLabel.textContent = `${g.bbox.width.toFixed(1)} × ${g.bbox.height.toFixed(1)} × ${spec.thk} mm (${spec.plane})`;
+        const s = 560 / Math.max(g.bbox.width, g.bbox.height, 10);
+        const cx = (g.bbox.minX + g.bbox.maxX) / 2;
+        const cy = (g.bbox.minY + g.bbox.maxY) / 2;
+        const sx = (x) => ((x - cx) * s).toFixed(2);
+        const sy = (y) => (-(y - cy) * s).toFixed(2);
+
+        let dPath = '';
+        if (g.segments.length > 0) {
+          dPath += `M ${sx(g.segments[0].x1)} ${sy(g.segments[0].y1)} `;
+          for (const seg of g.segments) {
+            if (seg.kind === 'line') {
+              dPath += `L ${sx(seg.x2)} ${sy(seg.y2)} `;
+            } else {
+              const rSvg = (seg.r * s).toFixed(2);
+              const sweepFlag = seg.dir > 0 ? 0 : 1; // Y is flipped in SVG
+              dPath += `A ${rSvg} ${rSvg} 0 0 ${sweepFlag} ${sx(seg.x2)} ${sy(seg.y2)} `;
+            }
+          }
+          dPath += 'Z';
+        }
+        let svg = `<path d="${dPath}" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round" />`;
+        (spec.holes || []).forEach(h => {
+          svg += `<circle cx="${sx(h.x)}" cy="${sy(h.y)}" r="${((h.dia / 2) * s).toFixed(2)}" fill="#020617" stroke="#f8fafc" stroke-width="2" />`;
+        });
+        if (showEdgeAngles) {
+          g.segments.forEach((seg) => {
+            if (seg.kind !== 'line') return;
+            const dx = seg.x2 - seg.x1;
+            const dy = seg.y2 - seg.y1;
+            const len = Math.hypot(dx, dy);
+            if (len < 1e-6) return;
+            let deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+            if (deg < 0) deg += 360;
+            if (deg >= 359.99995) deg = 0;
+            const mx = (Number(sx(seg.x1)) + Number(sx(seg.x2))) / 2;
+            const my = (Number(sy(seg.y1)) + Number(sy(seg.y2))) / 2;
+            // Outward normal for CCW in math coords is (dy, -dx); in SVG Y-flipped it is (dy, dx)
+            const nx = (dy / len);
+            const ny = (dx / len);
+            const ax = (mx + nx * 16).toFixed(2);
+            const ay = (my + ny * 16).toFixed(2);
+            svg += `<text class="profile-edge-angle" x="${ax}" y="${ay}" fill="#38bdf8" stroke="#020617" stroke-width="4" paint-order="stroke" font-size="15" font-weight="600" font-family="JetBrains Mono, monospace" text-anchor="middle" dominant-baseline="central">${deg.toFixed(1)}°</text>`;
+          });
+        }
+        const nPts = g.points.length;
+        g.points.forEach((pt, idx) => {
+          const px = Number(sx(pt.x)), py = Number(sy(pt.y));
+          const prev = g.points[(idx - 1 + nPts) % nPts];
+          const next = g.points[(idx + 1) % nPts];
+          const v1x = pt.x - prev.x, v1y = pt.y - prev.y;
+          const v2x = next.x - pt.x, v2y = next.y - pt.y;
+          const l1 = Math.hypot(v1x, v1y) || 1, l2 = Math.hypot(v2x, v2y) || 1;
+          const u1x = v1x / l1, u1y = v1y / l1;
+          const u2x = v2x / l2, u2y = v2y / l2;
+          // Outward normals for CCW polygon: (uy, -ux)
+          let bx = u1y + u2y;
+          let by = -u1x - u2x;
+          const bl = Math.hypot(bx, by);
+          if (bl < 1e-6) {
+            bx = u1y;
+            by = -u1x;
+          } else {
+            bx /= bl;
+            by /= bl;
+          }
+          const cross = u1x * u2y - u1y * u2x;
+          let offset = 24;
+          if (pt.fillet > 0 && cross < 0) {
+            const dot = Math.max(-0.999, Math.min(0.999, -(u1x * u2x + u1y * u2y)));
+            const halfTheta = Math.acos(dot) / 2;
+            const sinHalf = Math.max(0.2, Math.sin(halfTheta));
+            const filletClear = pt.fillet * (1 / sinHalf - 1) * s;
+            offset = Math.max(26, filletClear + 20);
+          }
+          const lx = (px + bx * offset).toFixed(2);
+          const ly = (py - by * offset).toFixed(2);
+          svg += `<circle class="profile-corner-dot" cx="${px}" cy="${py}" r="5.5" fill="${idx === 0 ? '#22c55e' : '#f8fafc'}" stroke="#020617" stroke-width="1.5" />`;
+          svg += `<text class="profile-corner-label" x="${lx}" y="${ly}" fill="#ffffff" stroke="#020617" stroke-width="5" paint-order="stroke" font-size="22" font-weight="700" font-family="Inter, sans-serif" text-anchor="middle" dominant-baseline="central">${idx + 1}</text>`;
+        });
+        svg += `<text x="0" y="375" text-anchor="middle" fill="#94a3b8" font-size="14" font-family="Inter, sans-serif">Area: ${g.areaMm2.toFixed(2)} mm² · ${g.points.length} corners</text>`;
+        schematicSvg.innerHTML = svg;
+        return;
+      } else if (previewMode !== 'iso' && spec.shape === 'CIRCULAR') {
         schematicDimLabel.textContent = `OD ${spec.od} × Bore ${spec.bore} mm`;
         const maxR = Math.max(spec.od / 2, 10);
         const s = 340 / maxR;
@@ -721,9 +834,11 @@
 
       const featItems = [];
       // Estimated Mass (cm3 * g/cm3 / 1000 = kg)
-      let volMm3 = spec.shape === 'CIRCULAR'
-        ? Math.PI * (Math.pow(spec.od / 2, 2) - Math.pow(spec.bore / 2, 2)) * spec.thk
-        : spec.width * spec.height * spec.thk;
+      let volMm3 = (spec.shape === 'PROFILE' && spec.profileGeom)
+        ? spec.profileGeom.volumeMm3
+        : (spec.shape === 'CIRCULAR'
+          ? Math.PI * (Math.pow(spec.od / 2, 2) - Math.pow(spec.bore / 2, 2)) * spec.thk
+          : spec.width * spec.height * spec.thk);
       if (spec.holeQty === 4) {
         volMm3 -= 4 * Math.PI * Math.pow(spec.holeDia / 2, 2) * spec.thk;
         if (spec.cbDia > 0 && spec.cbDepth > 0) volMm3 -= 4 * Math.PI * (Math.pow(spec.cbDia / 2, 2) - Math.pow(spec.holeDia / 2, 2)) * spec.cbDepth;
@@ -745,7 +860,12 @@
       if (spec.pockets && spec.pockets.n) {
         featItems.push(`${spec.pockets.n}× Annular Pockets — Rin ${spec.pockets.rin} mm, Rout ${spec.pockets.rout} mm, Depth ${spec.pockets.depth} mm, Rib ${spec.pockets.rib} mm`);
       }
-      if (spec.holes) {
+      if (spec.shape === 'PROFILE' && spec.profileGeom) {
+        featItems.push(`Profile Area: ${spec.profileGeom.areaMm2.toFixed(2)} mm² · Volume: ${spec.profileGeom.volumeMm3.toFixed(0)} mm³ · Plane: ${spec.plane}`);
+        (spec.holes || []).forEach((h, idx) => {
+          featItems.push(`Profile Hole ${idx + 1}: Ø${h.dia} mm THRU at (${h.x}, ${h.y}) mm`);
+        });
+      } else if (spec.holes) {
         spec.holes.forEach(h => {
           featItems.push(`Hole Group ${h.tag}: ${h.qty}× Ø${h.dia} mm on Ø${h.pcd} PCD (${h.depth ? h.depth + ' mm DP' : 'THRU'})`);
         });
@@ -786,3 +906,4 @@
       }
       renderThreeScene();
     }
+    window.__swGetThreeVertexCount = () => { let v = 0; if (threeGroup) threeGroup.traverse(o => { if (o.isMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.position) v += o.geometry.attributes.position.count; }); return v; };

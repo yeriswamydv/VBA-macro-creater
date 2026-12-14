@@ -110,7 +110,7 @@ function startServer() {
     console.log(`PASS: 1366px first load (${initialState.lines} VBA lines, "${initialState.checks}", badge="${initialState.statusText}")`);
 
     // 3. Click Generate for each preset and verify Checks line updates cleanly
-    for (const preset of ['plate', 'freestyle', 'flange']) {
+    for (const preset of ['plate', 'freestyle', 'profile', 'flange']) {
       await page.click(`[data-preset="${preset}"]`);
       await page.click('#generateBtn');
       const res = await page.evaluate(() => ({
@@ -122,6 +122,66 @@ function startServer() {
       assert.strictEqual(pageErrors.length, 0, `Page errors after preset ${preset}: ${pageErrors.join(' | ')}`);
       console.log(`PASS: Preset "${preset}" generated ${res.lines} lines (${res.checks})`);
     }
+
+    // 3b. Open Parameters & Preview on Profile preset: verify 3D mesh (> 8 vertices) and 2D Top (10 numbered corners, bbox, zero errors)
+    await page.click('[data-preset="profile"]');
+    await page.click('#generateBtn');
+    await page.click('[data-tab="params"]');
+    await page.click('#previewIsoBtn');
+    const threeVerts = await page.evaluate(() => (window.__swGetThreeVertexCount ? window.__swGetThreeVertexCount() : 0));
+    assert.ok(threeVerts > 24, `Expected non-box 3D PROFILE mesh (> 24 vertices), got ${threeVerts}`);
+    await page.click('#preview2dBtn');
+    const prof2d = await page.evaluate(() => ({
+      dim: document.getElementById('schematicDimLabel')?.textContent || '',
+      corners: document.querySelectorAll('#schematicSvg .profile-corner-label').length,
+      edgeAnglesDefault: document.querySelectorAll('#schematicSvg .profile-edge-angle').length,
+      hasPath: !!document.querySelector('#schematicSvg path')
+    }));
+    assert.strictEqual(prof2d.hasPath, true, '2D Top SVG missing <path> for PROFILE');
+    assert.strictEqual(prof2d.corners, 10, `Expected 10 numbered corners in 2D Top, got ${prof2d.corners}`);
+    assert.strictEqual(prof2d.edgeAnglesDefault, 0, 'Edge angles should be off by default');
+    assert.ok(prof2d.dim.includes('60.0 × 75.0 × 50'), `Expected 60.0 × 75.0 × 50 in dim label, got "${prof2d.dim}"`);
+    await page.click('#toggleAnglesBtn');
+    const edgeAnglesOn = await page.evaluate(() => document.querySelectorAll('#schematicSvg .profile-edge-angle').length);
+    assert.strictEqual(edgeAnglesOn, 10, `Expected 10 edge angle labels when Angles toggled on, got ${edgeAnglesOn}`);
+    await page.click('#toggleAnglesBtn');
+    assert.strictEqual(pageErrors.length, 0, `Page errors on PROFILE preview: ${pageErrors.join(' | ')}`);
+    console.log(`PASS: PROFILE 3D (${threeVerts} vertices) & 2D Top (${prof2d.corners} corners, "${prof2d.dim}")`);
+
+    // 3c. Open Draft helper, run one input of each form, verify preview table & closure status with zero errors
+    const convHidden = await page.evaluate(() => document.getElementById('convBody')?.classList.contains('hidden'));
+    if (convHidden) await page.click('[data-collapse="convBody"]');
+    await page.fill('#jsonConvInput', 'x+20,y+15\ndx 20 dy -15\nright 20\n@25<36.87\nangle 135 length 30');
+    await page.click('#draftProfileBtn');
+    const draftRes = await page.evaluate(() => ({
+      rows: document.querySelectorAll('#draftPreviewTableBody tr').length,
+      status: document.getElementById('draftStatusMsg')?.textContent || '',
+      jsonVal: document.getElementById('designInput')?.value || ''
+    }));
+    assert.strictEqual(draftRes.rows, 5, `Expected 5 drafted segment rows, got ${draftRes.rows}`);
+    assert.ok(draftRes.status.includes('Does not close: gap X ='), `Expected open-gap status, got "${draftRes.status}"`);
+    assert.ok(draftRes.jsonVal.includes('"type": "PROFILE"'), 'Expected PROFILE JSON in Design Data Input');
+    assert.strictEqual(pageErrors.length, 0, `Page errors after Draft helper: ${pageErrors.join(' | ')}`);
+    console.log(`PASS: Draft helper produced ${draftRes.rows} segments ("${draftRes.status}")`);
+
+    // 3d. Run a bad/too-short draft after a good one and verify table is cleared and hidden
+    await page.fill('#jsonConvInput', '25<36.87');
+    await page.click('#draftProfileBtn');
+    const badDraftRes = await page.evaluate(() => {
+      const wrap = document.getElementById('draftPreviewWrap');
+      return {
+        rows: document.querySelectorAll('#draftPreviewTableBody tr').length,
+        hiddenClass: wrap ? wrap.classList.contains('hidden') : false,
+        visible: wrap ? wrap.offsetParent !== null : true,
+        status: document.getElementById('draftStatusMsg')?.textContent || ''
+      };
+    });
+    assert.strictEqual(badDraftRes.rows, 0, `Expected 0 rows after failed draft, got ${badDraftRes.rows}`);
+    assert.strictEqual(badDraftRes.hiddenClass, true, 'Expected #draftPreviewWrap to have hidden class after failed draft');
+    assert.strictEqual(badDraftRes.visible, false, 'Expected #draftPreviewWrap to not be visible after failed draft');
+    assert.ok(badDraftRes.status.includes('at least 2 moves'), `Expected too-few-moves status, got "${badDraftRes.status}"`);
+    assert.strictEqual(pageErrors.length, 0, `Page errors after failed Draft helper: ${pageErrors.join(' | ')}`);
+    console.log('PASS: Failed draft cleared and hid preview table');
 
     // 4. Check 390px mobile width has no sideways scroll
     await page.setViewportSize({ width: 390, height: 844 });
