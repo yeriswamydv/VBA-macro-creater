@@ -574,15 +574,17 @@
           lines.push(`        Dim swVolMm3 As Double: swVolMm3 = mp.Volume * 1000000000#`);
           lines.push(`        chkReport = chkReport & "Volume: " & Format(swVolMm3, "0.0") & " mm3 (Expected ${expVol.toFixed(1)} mm3, +/-1%) -> " & IIf(Abs(swVolMm3 - ${expVol.toFixed(1)}) <= ${volTol.toFixed(1)}, "PASS", "FAIL") & vbCrLf`);
         }
+        const massDec = isProf ? 4 : 2;
+        const massFmt = isProf ? '0.0000' : '0.00';
         lines.push(`        swMass = mp.Mass`);
-        lines.push(`        If Abs(swMass - ${expMass.toFixed(2)}) <= ${massTol.toFixed(2)} Then`);
+        lines.push(`        If Abs(swMass - ${expMass.toFixed(massDec)}) <= ${massTol.toFixed(massDec)} Then`);
         lines.push(`            massStatus = "PASS"`);
         lines.push(`        ElseIf Not matAssigned Then`);
         lines.push(`            massStatus = "WARN (check material)"`);
         lines.push(`        Else`);
         lines.push(`            massStatus = "FAIL (check geometry or material)"`);
         lines.push(`        End If`);
-        lines.push(`        chkReport = chkReport & "Mass: " & Format(swMass, "0.00") & " kg (Expected ${expMass.toFixed(2)} kg, +/-1%) -> " & massStatus & vbCrLf`);
+        lines.push(`        chkReport = chkReport & "Mass: " & Format(swMass, "${massFmt}") & " kg (Expected ${expMass.toFixed(massDec)} kg, +/-1%) -> " & massStatus & vbCrLf`);
         lines.push(`    Else`);
         lines.push(`        chkReport = chkReport & "Mass: WARN (unavailable)" & vbCrLf`);
         lines.push(`        Err.Clear`);
