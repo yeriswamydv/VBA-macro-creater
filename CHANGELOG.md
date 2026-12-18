@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.7.1 (2026-12-18)
+- **Snapshot safety net (`tests/snapshot_cases.js`, `tests/snapshot_test.js`, `tests/snapshots/*.bas`)**: Added 23 deterministic golden `.bas` snapshots covering all 4 presets, `T1`–`T6`, `flange_edge_break`, 3 planes, rectangular hole variants, circular no-bore, mixed profile holes, all note classes, and option toggles (`opt_no_err`, `opt_no_props`, `opt_no_convert`).
+- **Build plan layer (`js/plan.js`, `js/vba_writer.js`, `js/generator.js`, `docs/BUILDPLAN.md`)**: Introduced data-only `macroforge.buildplan/1` between validated spec and VBA writer. `js/generator.js` now delegates part generation to `VbaWriter.write(PlanModule.fromSpec(spec, opts), opts)` with 23/23 byte-for-byte parity (keeping `PLAN_GENERATOR_VERSION = '2.7.0'` inside generated VBA headers so snapshots stay unchanged).
+- **Plan tests (`tests/plan_test.js`)**: Added 25 tests verifying schema validity, sequential IDs, zero VBA strings in plans, JSON round-trip snapshot parity, determinism, `.` decimal formatting, and `T1`/`T2` invariants.
+- **UI & CI (`index.html`, `js/ui.js`, `tests/browser_test.js`, `.github/workflows/ci.yml`)**: Added read-only Build Plan JSON viewer and **Download plan.json** in Advanced Options, updated `browser_test.js`, and added `snapshot_test.js` + `plan_test.js` to CI.
+
 ## v2.7.0 (2026-12-18)
 - **Edge-break chamfer & note fix (`js/validator.js`, `js/generator.js`, `tests/run_tests.js`)**: Carried `edgeBreakChamfer` (`true` or `{ size, angle }`) through `normalizeAndValidate` for all part types, selected solid body edges inside the macro (`GetBodies2` -> `GetEdges` -> `Select4(True, Nothing)`), verified `EdgeBreak_Chamfer` by feature existence and `IsSuppressed`, kept `"BREAK ALL SHARP EDGES"` under `NOT BUILT` when chamfer is disabled (moving it to `covered` when enabled), and updated the unit test to run the full JSON -> Parser -> Validator -> Generator path.
 - **Note classification & edge-break chamfer (`js/generator.js`, `index.html`, `js/ui.js`)**: Sorted notes into `feature` (only group reported as `NOT BUILT`), `finish`, `inspection`, `general` (written to `FinishNotes`/`InspectionNotes`/`GeneralNotes` custom properties and `documentedNotModelled`), and `covered`; added optional `edgeBreakChamfer` (`0.5 × 45°` on selected edges via `InsertFeatureChamfer`) with 32/32 passing unit tests.

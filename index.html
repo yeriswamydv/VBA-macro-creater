@@ -347,6 +347,13 @@
               <button id="runSelfTestsBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Run Self-Tests</button>
             </div>
             <div id="selfTestResults" class="hidden text-[11px] mono bg-slate-950 border border-slate-800 rounded p-2 space-y-1"></div>
+            <div class="pt-2 border-t border-slate-800 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] text-slate-400">Build Plan (JSON, <span class="mono">macroforge.buildplan/1</span>)</span>
+                <button id="downloadPlanBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Download plan.json</button>
+              </div>
+              <pre id="buildPlanPreview" class="mono text-[10px] leading-snug bg-slate-950 border border-slate-800 rounded p-2 max-h-40 overflow-auto text-slate-300 whitespace-pre-wrap"></pre>
+            </div>
           </div>
         </div>
       </div>
@@ -727,6 +734,8 @@
     <script src="js/data.js"></script>
   <script src="js/parser.js"></script>
   <script src="js/validator.js"></script>
+  <script src="js/plan.js"></script>
+  <script src="js/vba_writer.js"></script>
   <script src="js/generator.js"></script>
   <script src="js/preview.js"></script>
   <script src="js/ui.js"></script>

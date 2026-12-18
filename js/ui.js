@@ -56,6 +56,11 @@
       document.getElementById('copyCodeBtn').classList.add('opacity-50', 'cursor-not-allowed');
       document.getElementById('downloadBasBtn').disabled = true;
       document.getElementById('downloadBasBtn').classList.add('opacity-50', 'cursor-not-allowed');
+      state.buildPlanJson = '';
+      const planPre = document.getElementById('buildPlanPreview');
+      if (planPre) planPre.textContent = '';
+      const planBtn = document.getElementById('downloadPlanBtn');
+      if (planBtn) { planBtn.disabled = true; planBtn.classList.add('opacity-50', 'cursor-not-allowed'); }
     }
 
     function refreshAll() {
@@ -107,6 +112,14 @@
       state.parsed = spec;
       highlightedVbaLines = new Set();
       state.vbaCode = VbaGeneratorModule.generate(spec, { checksPassed: valRes.checksPassed });
+      if (typeof VbaGeneratorModule.buildPlan === 'function') {
+        const bp = VbaGeneratorModule.buildPlan(spec, { checksPassed: valRes.checksPassed });
+        state.buildPlanJson = JSON.stringify(bp, null, 2);
+        const planPre = document.getElementById('buildPlanPreview');
+        if (planPre) planPre.textContent = state.buildPlanJson;
+        const planBtn = document.getElementById('downloadPlanBtn');
+        if (planBtn) { planBtn.disabled = false; planBtn.classList.remove('opacity-50', 'cursor-not-allowed'); }
+      }
       scriptMetaLabel.textContent = `${spec.partNumber} · ${spec.shape} · ${document.getElementById('optTroubleshoot').checked ? 'Troubleshooter Enabled' : 'Standard'}`;
       const nbItems = (typeof VbaGeneratorModule.getNotBuiltItems === 'function') ? VbaGeneratorModule.getNotBuiltItems(spec) : [];
       document.getElementById('auditSummaryLabel').textContent = nbItems.length > 0
@@ -338,6 +351,24 @@
       URL.revokeObjectURL(url);
       showToast(`Downloaded ${pn}.bas`);
     });
+
+    const downloadPlanBtn = document.getElementById('downloadPlanBtn');
+    if (downloadPlanBtn) {
+      downloadPlanBtn.addEventListener('click', () => {
+        if (!state.buildPlanJson) return;
+        const pn = state.parsed ? state.parsed.partNumber : 'SolidWorks_Part';
+        const blob = new Blob([state.buildPlanJson], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${pn}_plan.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`Downloaded ${pn}_plan.json`);
+      });
+    }
 
     // File Upload
     document.getElementById('fileUploadInput').addEventListener('change', (e) => {

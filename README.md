@@ -1,4 +1,4 @@
-# SW MacroForge v2.7.0
+# SW MacroForge v2.7.1
 
 100% offline-ready SolidWorks VBA macro generator with 2D/3D preview and strict geometry validation.
 
@@ -22,9 +22,11 @@
 
 ## Tests
 
-Run the unit & offline-asset regression tests:
+Run the unit, snapshot, and build plan tests:
 ```bash
 node tests/run_tests.js
+node tests/snapshot_test.js
+node tests/plan_test.js
 ```
 
 Run the Playwright browser & offline-network smoke test (one-off Playwright install):
@@ -40,3 +42,9 @@ node tests/browser_test.js
 - Macros write `*_report.json` and printable `*_report.html` next to the saved part (or `%TEMP%` if unsaved) with `PASS`, `FAIL`, `WARN`, and `NOT CHECKED` statuses plus `notBuilt`.
 - **Report** tab imports `report.json` locally and displays expected vs. measured values with failures first.
 - GitHub Actions workflow (`.github/workflows/ci.yml`) runs syntax, unit, and Playwright browser tests.
+
+## v2.7.1 — Build Plan + Snapshot Safety Net
+- Added data-only Build Plan (`js/plan.js`, schema `macroforge.buildplan/1`; documented in `docs/BUILDPLAN.md`) and pure VBA writer (`js/vba_writer.js`).
+- Added 23 golden snapshot tests (`tests/snapshot_test.js`) and build plan validation/round-trip tests (`tests/plan_test.js`).
+- Added read-only Build Plan (JSON) viewer and **Download plan.json** inside Advanced Options.
+- Generated `.bas` output remains byte-for-byte identical to `v2.7.0` (including the VBA header version `v2.7.0`).

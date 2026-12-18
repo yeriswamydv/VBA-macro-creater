@@ -216,6 +216,20 @@ function startServer() {
     assert.strictEqual(pageErrors.length, 0, `Page errors on Report tab: ${pageErrors.join(' | ')}`);
     console.log(`PASS: Report tab verified (${rptCheck.rowCount} rows, failures-first, "${rptCheck.verdict}")`);
 
+    // 3f. Verify Build Plan JSON viewer and Download plan.json button inside Advanced Options
+    const planCheck = await page.evaluate(() => {
+      const btn = document.getElementById('downloadPlanBtn');
+      const pre = document.getElementById('buildPlanPreview');
+      if (!btn || !pre) return { ok: false, reason: 'Missing build plan elements' };
+      const parsed = JSON.parse(pre.textContent || '{}');
+      return { ok: true, schema: parsed.schema, stepsCount: Array.isArray(parsed.steps) ? parsed.steps.length : 0, disabled: btn.disabled };
+    });
+    assert.strictEqual(planCheck.ok, true, `Build plan UI check failed: ${planCheck.reason || ''}`);
+    assert.strictEqual(planCheck.disabled, false, 'Expected #downloadPlanBtn to be enabled for valid spec');
+    assert.strictEqual(planCheck.schema, 'macroforge.buildplan/1', `Expected schema macroforge.buildplan/1, got "${planCheck.schema}"`);
+    assert.ok(planCheck.stepsCount > 0, `Expected non-empty plan steps, got ${planCheck.stepsCount}`);
+    console.log(`PASS: Build plan JSON viewer & Download plan.json verified (${planCheck.schema}, ${planCheck.stepsCount} steps)`);
+
         // 4. Check 390px mobile width has no sideways scroll
     await page.setViewportSize({ width: 390, height: 844 });
     const mobileOverflow = await page.evaluate(() => ({
