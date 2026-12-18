@@ -519,6 +519,9 @@
             <button type="button" data-tab="params" class="tab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
               Parameters &amp; Preview
             </button>
+            <button type="button" data-tab="report" class="tab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
+              Report
+            </button>
           </div>
           <div class="pb-2 flex flex-wrap items-center gap-1.5">
             <button id="howToRunBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">How to Run</button>
@@ -630,6 +633,54 @@
           <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
             <h3 class="text-xs font-semibold text-slate-300 mb-2">Detected Features &amp; Hole Patterns</h3>
             <div id="parsedFeaturesList" class="space-y-2 text-xs"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: VERIFY REPORT (report.json importer) -->
+        <div id="tab-report" class="tab-panel hidden flex-1 p-4 overflow-auto space-y-4">
+          <div id="reportDropZone" class="cursor-pointer bg-slate-950 hover:bg-slate-900/80 border-2 border-dashed border-slate-700 hover:border-cyan-500 rounded-xl p-4 text-center transition">
+            <p class="text-xs font-semibold text-slate-200">Drop <span class="font-mono text-cyan-400">report.json</span> here or click to import</p>
+            <p class="text-[11px] text-slate-400 mt-1">Verify loop: compares SolidWorks measured values against independent expected values locally (no upload).</p>
+            <input id="reportFileInput" type="file" accept=".json,application/json" class="hidden" />
+          </div>
+
+          <div id="reportErrorMsg" class="hidden text-xs font-medium px-3 py-2 rounded-lg bg-rose-950/70 text-rose-300 border border-rose-700/60"></div>
+
+          <div id="reportResultWrap" class="hidden space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="reportVerdictBanner" class="px-3 py-1.5 rounded-lg text-xs font-bold border">Verdict: NOT CHECKED</div>
+              <div class="flex items-center gap-1.5">
+                <button id="printReportBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Print / PDF</button>
+                <button id="clearReportBtn" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700">Clear</button>
+              </div>
+            </div>
+
+            <div id="reportMetaGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] bg-slate-950 border border-slate-800 rounded-lg p-3"></div>
+
+            <div class="overflow-x-auto bg-slate-950 border border-slate-800 rounded-lg">
+              <table class="w-full text-left border-collapse text-xs font-mono">
+                <thead class="bg-slate-900 text-slate-400 text-[11px]">
+                  <tr>
+                    <th class="px-3 py-2">Check</th>
+                    <th class="px-3 py-2">Expected</th>
+                    <th class="px-3 py-2">Measured</th>
+                    <th class="px-3 py-2">Tol</th>
+                    <th class="px-3 py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="reportChecksTableBody" class="divide-y divide-slate-800/70 text-slate-200"></tbody>
+              </table>
+            </div>
+
+            <div id="reportNotBuiltWrap" class="hidden bg-amber-950/30 border border-amber-700/50 rounded-lg p-3 space-y-1">
+              <h3 class="text-xs font-semibold text-amber-300">NOT BUILT (Features)</h3>
+              <ul id="reportNotBuiltList" class="list-disc list-inside text-[11px] text-amber-200/90 space-y-0.5"></ul>
+            </div>
+
+            <div id="reportDocWrap" class="hidden bg-slate-900/70 border border-slate-700/60 rounded-lg p-3 space-y-1">
+              <h3 class="text-xs font-semibold text-slate-300">Documented, not modelled</h3>
+              <ul id="reportDocList" class="list-disc list-inside text-[11px] text-slate-400 space-y-0.5"></ul>
+            </div>
           </div>
         </div>
 

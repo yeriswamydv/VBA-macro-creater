@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.7.0 (2026-12-18)
+- **Edge-break chamfer & note fix (`js/validator.js`, `js/generator.js`, `tests/run_tests.js`)**: Carried `edgeBreakChamfer` (`true` or `{ size, angle }`) through `normalizeAndValidate` for all part types, selected solid body edges inside the macro (`GetBodies2` -> `GetEdges` -> `Select4(True, Nothing)`), verified `EdgeBreak_Chamfer` by feature existence and `IsSuppressed`, kept `"BREAK ALL SHARP EDGES"` under `NOT BUILT` when chamfer is disabled (moving it to `covered` when enabled), and updated the unit test to run the full JSON -> Parser -> Validator -> Generator path.
+- **Note classification & edge-break chamfer (`js/generator.js`, `index.html`, `js/ui.js`)**: Sorted notes into `feature` (only group reported as `NOT BUILT`), `finish`, `inspection`, `general` (written to `FinishNotes`/`InspectionNotes`/`GeneralNotes` custom properties and `documentedNotModelled`), and `covered`; added optional `edgeBreakChamfer` (`0.5 × 45°` on selected edges via `InsertFeatureChamfer`) with 32/32 passing unit tests.
+- **VBA compile fix & linter (`js/generator.js`, `tests/run_tests.js`)**: Replaced single-line `If ... ElseIf` verdict line with multi-line `If ... End If`, escaped `\T` in `Format(Now, "yyyy-mm-dd\Thh:nn:ss")`, switched HTML class for `NOT CHECKED` to `NOTCHECKED`, and added a VBA lint test across all presets and `T1`–`T6` (30/30 unit tests pass).
+- **Envelope axis mapping fix (`js/generator.js`)**: Fixed `GetPartBox(True)` mapping (`by = vBox(4)-vBox(1)`, `bz = vBox(5)-vBox(2)`) and added `getExpectedEnvelope(spec)` for `Front Plane`, `Top Plane`, and `Right Plane`.
+- **`report.json` & HTML report (`js/generator.js`)**: Generated macros now write `*_report.json` and printable `*_report.html` with `PASS`, `FAIL`, `WARN`, `NOT CHECKED`, `sketchState`, `notBuilt`, and failures-first ordering.
+- **Verify Loop Report tab (`index.html`, `js/ui.js`)**: Added **Report** tab to drag-and-drop or import `report.json` locally, showing verdict banner, metadata, failures-first expected-vs-measured table, and `notBuilt` items.
+- **Honest status reporting (`js/generator.js`, `js/ui.js`)**: Header comments and `auditSummaryLabel` now explicitly flag `NOT BUILT: N` whenever notes or edge fillets are not built.
+- **CI (`.github/workflows/ci.yml`)**: Added GitHub Actions workflow for `node --check`, `node tests/run_tests.js`, and `node tests/browser_test.js`.
+- **Tests (`tests/run_tests.js`, `tests/browser_test.js`)**: Added per-plane envelope tests, report/notBuilt tests (29/29 unit tests pass), and Report tab browser test.
+
 ## v2.6.1 (2026-12-14)
 - **Draft Profile helper (`js/parser.js`, `index.html`, `js/ui.js`)**:
   - One step = one segment (`x+20,y+15` / `dx 20 dy 15` diagonal, `x+20` / `right 20` axis, `25<36.87` / `@25<36.87` / `angle 36.87 length 25` polar, `0° = +X` CCW+).

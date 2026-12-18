@@ -337,6 +337,7 @@
         }
       }
 
+      const ebProf = this.parseEdgeBreakChamfer(d.edgeBreakChamfer, thk, null, errors, badFields);
       if (errors.length > 0) {
         return { ok: false, errors, badFields: [...new Set(badFields)], warnings, checksPassed };
       }
@@ -362,6 +363,7 @@
         height: Number((maxY - minY).toFixed(4)),
         points: pts,
         holes,
+        edgeBreakChamfer: ebProf,
         profileGeom: {
           points: pts,
           segments,
@@ -375,6 +377,60 @@
       checksPassed.push('Dimensions > 0', 'Profile Closed & Non-Intersecting');
       if (holes.length > 0) checksPassed.push('Holes Fit (>= 1 mm Clearance)');
       return { ok: true, spec, warnings, checksPassed };
+    },
+
+    parseEdgeBreakChamfer(raw, thk, pockets, errors, badFields) {
+      if (raw === undefined || raw === null || raw === false) return null;
+      let size = 0.5;
+      let angle = 45;
+      if (raw === true) {
+        size = 0.5;
+        angle = 45;
+      } else if (typeof raw === 'number') {
+        size = raw;
+        angle = 45;
+      } else if (typeof raw === 'object' && !Array.isArray(raw)) {
+        size = raw.size !== undefined ? Number(raw.size) : 0.5;
+        angle = raw.angle !== undefined ? Number(raw.angle) : 45;
+      } else {
+        if (errors) errors.push('edgeBreakChamfer must be true, false, a positive number, or { size, angle }.');
+        if (badFields) badFields.push('edgeBreakChamfer');
+        return null;
+      }
+      if (!Number.isFinite(size) || size <= 0) {
+        if (errors) errors.push(`edgeBreakChamfer size (${raw && typeof raw === 'object' ? raw.size : raw} mm) must be a number > 0.`);
+        if (badFields) badFields.push('edgeBreakChamfer');
+        return null;
+      }
+      if (!Number.isFinite(angle) || angle <= 0 || angle >= 90) {
+        if (errors) errors.push(`edgeBreakChamfer angle (${angle}°) must be strictly between 0° and 90°.`);
+        if (badFields) badFields.push('edgeBreakChamfer');
+        return null;
+      }
+      const limits = [];
+      if (Number.isFinite(thk) && thk > 0) {
+        limits.push({ label: '25% of thickness', val: thk * 0.25 });
+      }
+      if (pockets && typeof pockets === 'object') {
+        const rib = Number(pockets.rib);
+        if (Number.isFinite(rib) && rib > 0) {
+          limits.push({ label: '50% of rib width', val: rib * 0.5 });
+        }
+        const depth = Number(pockets.depth);
+        if (Number.isFinite(depth) && depth > 0 && Number.isFinite(thk) && thk > depth) {
+          limits.push({ label: '50% of pocket floor', val: (thk - depth) * 0.5 });
+        }
+      }
+      if (limits.length > 0) {
+        limits.sort((a, b) => a.val - b.val);
+        const minLim = limits[0];
+        if (size > minLim.val + 1e-9) {
+          if (errors) errors.push(`edgeBreakChamfer size (${size} mm) exceeds max allowed ${minLim.val.toFixed(2)} mm (${minLim.label}).`);
+          if (badFields) badFields.push('edgeBreakChamfer');
+          return null;
+        }
+      }
+      return { size, angle };
     },
 
     normalizeAndValidate(d, format) {
@@ -491,6 +547,7 @@
         notes: Array.isArray(d.notes) ? d.notes : [],
         fillet: optPos(['fillet', 'filletRadius', 'edgeFillet'], 0),
         chamfer: optPos(['chamfer', 'chamferSize', 'edgeBreak'], 0),
+        edgeBreakChamfer: this.parseEdgeBreakChamfer(d.edgeBreakChamfer, thkProbe.value, d.pockets || null, errors, badFields),
         shell: optPos(['shell', 'wallThickness', 'shellThickness'], 0),
         equations: d.equations || d.globalVariables || null,
         configs: Array.isArray(d.configs || d.configurations) ? (d.configs || d.configurations) : [],

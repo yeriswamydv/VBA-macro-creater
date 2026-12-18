@@ -1,4 +1,4 @@
-# SW MacroForge v2.6.1
+# SW MacroForge v2.7.0
 
 100% offline-ready SolidWorks VBA macro generator with 2D/3D preview and strict geometry validation.
 
@@ -33,3 +33,10 @@ npm install playwright
 npx playwright install chromium
 node tests/browser_test.js
 ```
+
+
+## v2.7.0 — Spec → Build → Verify → Record
+- Axis mapping fixed (`GetPartBox` order `[minX, minY, minZ, maxX, maxY, maxZ]` and per-plane `ex`/`ey`/`ez`).
+- Macros write `*_report.json` and printable `*_report.html` next to the saved part (or `%TEMP%` if unsaved) with `PASS`, `FAIL`, `WARN`, and `NOT CHECKED` statuses plus `notBuilt`.
+- **Report** tab imports `report.json` locally and displays expected vs. measured values with failures first.
+- GitHub Actions workflow (`.github/workflows/ci.yml`) runs syntax, unit, and Playwright browser tests.

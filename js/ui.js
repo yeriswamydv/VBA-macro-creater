@@ -108,7 +108,10 @@
       highlightedVbaLines = new Set();
       state.vbaCode = VbaGeneratorModule.generate(spec, { checksPassed: valRes.checksPassed });
       scriptMetaLabel.textContent = `${spec.partNumber} · ${spec.shape} · ${document.getElementById('optTroubleshoot').checked ? 'Troubleshooter Enabled' : 'Standard'}`;
-      document.getElementById('auditSummaryLabel').textContent = `Checks: ${valRes.checksPassed.join(' · ')}`;
+      const nbItems = (typeof VbaGeneratorModule.getNotBuiltItems === 'function') ? VbaGeneratorModule.getNotBuiltItems(spec) : [];
+      document.getElementById('auditSummaryLabel').textContent = nbItems.length > 0
+        ? `Checks: ${valRes.checksPassed.join(' · ')} · NOT BUILT: ${nbItems.length}`
+        : `Checks: ${valRes.checksPassed.join(' · ')}`;
       vbaOutputPre.innerHTML = highlightVBA(state.vbaCode);
       if (typeof runVbaLinter === 'function') runVbaLinter();
       document.getElementById('vbaEditTextarea').value = state.vbaCode;
@@ -1703,3 +1706,149 @@ Then list EVERY legible feature prefixed with "Feature:" (organized by view if m
       });
       document.getElementById('rerunModalTestsBtn').addEventListener('click', renderModalTests);
     }
+
+
+    // --- VERIFY LOOP: REPORT.JSON IMPORTER ---
+    function escapeHtmlReport(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderImportedReport(obj) {
+      const errEl = document.getElementById('reportErrorMsg');
+      const wrapEl = document.getElementById('reportResultWrap');
+      const bannerEl = document.getElementById('reportVerdictBanner');
+      const metaEl = document.getElementById('reportMetaGrid');
+      const tbodyEl = document.getElementById('reportChecksTableBody');
+      const nbWrap = document.getElementById('reportNotBuiltWrap');
+      const nbList = document.getElementById('reportNotBuiltList');
+      if (!wrapEl || !bannerEl || !tbodyEl) return;
+
+      if (!obj || typeof obj !== 'object' || !Array.isArray(obj.checks)) {
+        if (errEl) {
+          errEl.textContent = 'Invalid report.json: expected an object with a "checks" array.';
+          errEl.classList.remove('hidden');
+        }
+        wrapEl.classList.add('hidden');
+        return;
+      }
+      if (errEl) errEl.classList.add('hidden');
+
+      const order = { 'FAIL': 0, 'WARN': 1, 'NOT CHECKED': 2, 'PASS': 3 };
+      const sortedChecks = [...obj.checks].sort((a, b) => (order[String(a.status || '').toUpperCase()] ?? 4) - (order[String(b.status || '').toUpperCase()] ?? 4));
+      const notBuilt = Array.isArray(obj.notBuilt) ? obj.notBuilt : [];
+
+      let verdict = String(obj.verdict || '').toUpperCase();
+      if (!['PASS', 'FAIL', 'WARN', 'NOT CHECKED'].includes(verdict)) {
+        if (sortedChecks.some(c => String(c.status).toUpperCase() === 'FAIL')) verdict = 'FAIL';
+        else if (sortedChecks.some(c => String(c.status).toUpperCase() === 'WARN') || notBuilt.length > 0 || obj.materialAssigned === false) verdict = 'WARN';
+        else if (sortedChecks.some(c => String(c.status).toUpperCase() === 'NOT CHECKED')) verdict = 'NOT CHECKED';
+        else verdict = 'PASS';
+      }
+
+      const vStyles = {
+        'PASS': 'px-3 py-1.5 rounded-lg text-xs font-bold border bg-emerald-950/70 text-emerald-300 border-emerald-700/60',
+        'FAIL': 'px-3 py-1.5 rounded-lg text-xs font-bold border bg-rose-950/70 text-rose-300 border-rose-700/60',
+        'WARN': 'px-3 py-1.5 rounded-lg text-xs font-bold border bg-amber-950/70 text-amber-300 border-amber-700/60',
+        'NOT CHECKED': 'px-3 py-1.5 rounded-lg text-xs font-bold border bg-slate-800 text-slate-300 border-slate-600'
+      };
+      bannerEl.className = vStyles[verdict] || vStyles['NOT CHECKED'];
+      bannerEl.textContent = `Verdict: ${verdict}`;
+
+      const spec = obj.spec || {};
+      if (metaEl) {
+        const metaPairs = [
+          ['Generator', `${obj.tool || 'SW MacroForge'} v${obj.version || '?'}`],
+          ['Fingerprint', obj.fingerprint || 'N/A'],
+          ['SolidWorks', obj.swVersion || 'N/A'],
+          ['Part / Plane', `${spec.partNumber || spec.title || 'Part'} · ${spec.plane || 'N/A'}`],
+          ['Sketch State', obj.sketchState || 'NOT CHECKED'],
+          ['Material Assigned', obj.materialAssigned === true ? 'Yes' : (obj.materialAssigned === false ? 'No (WARN)' : 'N/A')]
+        ];
+        metaEl.innerHTML = metaPairs.map(([k, v]) => `<div><span class="text-slate-500 block text-[10px] uppercase">${escapeHtmlReport(k)}</span><span class="text-slate-200 font-mono">${escapeHtmlReport(v)}</span></div>`).join('');
+      }
+
+      const stBadge = (st) => {
+        const u = String(st || 'NOT CHECKED').toUpperCase();
+        if (u === 'PASS') return 'text-emerald-300 font-bold';
+        if (u === 'FAIL') return 'text-rose-300 font-bold';
+        if (u === 'WARN') return 'text-amber-300 font-bold';
+        return 'text-slate-400 font-semibold';
+      };
+
+      tbodyEl.innerHTML = sortedChecks.map(c => `
+        <tr class="report-check-row" data-status="${escapeHtmlReport(String(c.status || 'NOT CHECKED').toUpperCase())}">
+          <td class="px-3 py-2 text-slate-200">${escapeHtmlReport(c.id || '')}</td>
+          <td class="px-3 py-2">${escapeHtmlReport(c.expected)}</td>
+          <td class="px-3 py-2">${escapeHtmlReport(c.measured)}</td>
+          <td class="px-3 py-2 text-slate-400">&plusmn;${escapeHtmlReport(c.tol ?? 0)}${c.unit ? ' ' + escapeHtmlReport(c.unit) : ''}</td>
+          <td class="px-3 py-2 ${stBadge(c.status)}">${escapeHtmlReport(String(c.status || 'NOT CHECKED').toUpperCase())}</td>
+        </tr>`).join('');
+
+      if (nbWrap && nbList) {
+        if (notBuilt.length > 0) {
+          nbList.innerHTML = notBuilt.map(item => `<li>${escapeHtmlReport(item)}</li>`).join('');
+          nbWrap.classList.remove('hidden');
+        } else {
+          nbList.innerHTML = '';
+          nbWrap.classList.add('hidden');
+        }
+      }
+      const docWrap = document.getElementById('reportDocWrap');
+      const docList = document.getElementById('reportDocList');
+      const docItems = Array.isArray(obj.documentedNotModelled) ? obj.documentedNotModelled : [];
+      if (docWrap && docList) {
+        if (docItems.length > 0) {
+          docList.innerHTML = docItems.map(item => `<li>${escapeHtmlReport(item)}</li>`).join('');
+          docWrap.classList.remove('hidden');
+        } else {
+          docList.innerHTML = '';
+          docWrap.classList.add('hidden');
+        }
+      }
+      wrapEl.classList.remove('hidden');
+    }
+
+    function loadReportFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          renderImportedReport(parsed);
+          showToast('Loaded report.json into Verify view.');
+        } catch (err) {
+          const errEl = document.getElementById('reportErrorMsg');
+          const wrapEl = document.getElementById('reportResultWrap');
+          if (errEl) {
+            errEl.textContent = `Could not parse report.json: ${err.message}`;
+            errEl.classList.remove('hidden');
+          }
+          if (wrapEl) wrapEl.classList.add('hidden');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    window.__swLoadReportJson = renderImportedReport;
+
+    const rptDrop = document.getElementById('reportDropZone');
+    const rptInput = document.getElementById('reportFileInput');
+    rptDrop?.addEventListener('click', () => rptInput?.click());
+    rptInput?.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) loadReportFile(e.target.files[0]);
+      e.target.value = '';
+    });
+    rptDrop?.addEventListener('dragover', (e) => { e.preventDefault(); rptDrop.classList.add('border-cyan-400'); });
+    rptDrop?.addEventListener('dragleave', () => rptDrop.classList.remove('border-cyan-400'));
+    rptDrop?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      rptDrop.classList.remove('border-cyan-400');
+      if (e.dataTransfer?.files?.[0]) loadReportFile(e.dataTransfer.files[0]);
+    });
+    document.getElementById('clearReportBtn')?.addEventListener('click', () => {
+      document.getElementById('reportResultWrap')?.classList.add('hidden');
+      document.getElementById('reportErrorMsg')?.classList.add('hidden');
+      const tb = document.getElementById('reportChecksTableBody');
+      if (tb) tb.innerHTML = '';
+    });
+    document.getElementById('printReportBtn')?.addEventListener('click', () => window.print());

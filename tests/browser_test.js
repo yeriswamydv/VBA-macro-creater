@@ -183,7 +183,40 @@ function startServer() {
     assert.strictEqual(pageErrors.length, 0, `Page errors after failed Draft helper: ${pageErrors.join(' | ')}`);
     console.log('PASS: Failed draft cleared and hid preview table');
 
-    // 4. Check 390px mobile width has no sideways scroll
+    // 3e. Verify Report tab imports report.json, sorts FAIL first, and lists notBuilt items
+    await page.click('[data-tab="report"]');
+    const rptCheck = await page.evaluate(() => {
+      window.__swLoadReportJson({
+        tool: 'SW MacroForge',
+        version: '2.7.0',
+        fingerprint: 'A0A62604',
+        swVersion: '2022 SP1',
+        spec: { type: 'PROFILE', plane: 'Front Plane', thk: 50, partNumber: 'T1' },
+        checks: [
+          { id: 'envelope.x', expected: 60.0, measured: 60.0, tol: 0.05, unit: 'mm', status: 'PASS' },
+          { id: 'mass', expected: 0.4215, measured: 0.4000, tol: 0.0042, unit: 'kg', status: 'FAIL' },
+          { id: 'material', expected: 1, measured: 0, tol: 0, unit: 'bool', status: 'WARN' },
+          { id: 'surface', expected: 1, measured: 0, tol: 0, unit: 'bool', status: 'NOT CHECKED' }
+        ],
+        notBuilt: ['Example ignored note'],
+        materialAssigned: false
+      });
+      const rows = Array.from(document.querySelectorAll('#reportChecksTableBody tr'));
+      return {
+        verdict: document.getElementById('reportVerdictBanner')?.textContent || '',
+        firstStatus: rows[0]?.getAttribute('data-status') || '',
+        rowCount: rows.length,
+        nbCount: document.querySelectorAll('#reportNotBuiltList li').length
+      };
+    });
+    assert.strictEqual(rptCheck.verdict, 'Verdict: FAIL', `Expected FAIL verdict, got "${rptCheck.verdict}"`);
+    assert.strictEqual(rptCheck.firstStatus, 'FAIL', `Expected FAIL sorted first, got "${rptCheck.firstStatus}"`);
+    assert.strictEqual(rptCheck.rowCount, 4, `Expected 4 report rows, got ${rptCheck.rowCount}`);
+    assert.strictEqual(rptCheck.nbCount, 1, `Expected 1 notBuilt item, got ${rptCheck.nbCount}`);
+    assert.strictEqual(pageErrors.length, 0, `Page errors on Report tab: ${pageErrors.join(' | ')}`);
+    console.log(`PASS: Report tab verified (${rptCheck.rowCount} rows, failures-first, "${rptCheck.verdict}")`);
+
+        // 4. Check 390px mobile width has no sideways scroll
     await page.setViewportSize({ width: 390, height: 844 });
     const mobileOverflow = await page.evaluate(() => ({
       overflow: document.documentElement.scrollWidth > window.innerWidth,

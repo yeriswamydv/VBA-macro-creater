@@ -3,7 +3,7 @@
 // =========================================================================
     // MODULE 3: MODULAR VBA GENERATOR (PER-FEATURE FUNCTIONS)
     // =========================================================================
-    const MACROFORGE_VERSION = '2.6.0';
+    const MACROFORGE_VERSION = '2.7.0';
 
     function computeSpecFingerprint(spec) {
       const s = JSON.stringify({
@@ -71,6 +71,77 @@
 
     const VbaGeneratorModule = {
       VERSION: MACROFORGE_VERSION,
+
+      getExpectedEnvelope(spec) {
+        const expX = spec.shape === 'CIRCULAR' ? Number(spec.od) : Number(spec.width);
+        const expY = spec.shape === 'CIRCULAR' ? Number(spec.od) : Number(spec.height);
+        const expT = Number(spec.thk);
+        const isProf = spec.shape === 'PROFILE' && spec.profileGeom;
+        const plane = isProf ? (spec.plane || 'Front Plane') : 'Top Plane';
+        // SolidWorks GetPartBox(True) returns (minX, minY, minZ, maxX, maxY, maxZ)
+        // Front Plane = XY sketch, Z extrude -> ex=expX, ey=expY, ez=expT
+        // Top Plane   = XZ sketch, Y extrude -> ex=expX, ey=expT, ez=expY
+        // Right Plane = ZY sketch, X extrude -> ex=expT, ey=expY, ez=expX
+        if (plane === 'Top Plane') {
+          return { plane, ex: expX, ey: expT, ez: expY, boxU: 'bx', boxV: 'bz', boxT: 'by' };
+        }
+        if (plane === 'Right Plane') {
+          return { plane, ex: expT, ey: expY, ez: expX, boxU: 'bz', boxV: 'by', boxT: 'bx' };
+        }
+        return { plane: 'Front Plane', ex: expX, ey: expY, ez: expT, boxU: 'bx', boxV: 'by', boxT: 'bz' };
+      },
+
+      classifyNote(note, spec) {
+        const s = String(note || '').trim();
+        const l = s.toLowerCase();
+        if (!s) return 'general';
+        if (
+          /\b(material|drawn\s*by|part\s*number|revision|rev\s+[a-z0-9]|units?\s*[:=]?\s*mm|all\s+dimensions\s+in\s+mm)\b/.test(l) ||
+          (spec && spec.material && l.includes(String(spec.material).toLowerCase()))
+        ) {
+          return 'covered';
+        }
+        if (spec && spec.pockets && spec.pockets.n && /\blightening\s+pocket|pocket\b/.test(l) && !/\b(front|side|flatten)\s+view\b/.test(l)) {
+          return 'covered';
+        }
+        if (/\b(break\s+all\s+sharp\s+edges|sharp\s+edges|edge[\s-]?break)\b/.test(l)) {
+          return (spec && spec.edgeBreakChamfer) ? 'covered' : 'feature';
+        }
+        if (/\b(anodi[sz]e|powder\s*coat|paint|plat(e|ing)|nickel|zinc|chrom|bead\s*blast|polish|passivat|black\s*oxide|surface\s+finish|finish\s*:|ra\s*\d|heat\s*treat|harden|coating|galvani[sz]|deburr)\b/.test(l)) {
+          return 'finish';
+        }
+        if (/\b(inspect|cmm|gauge|gage|ndt|x-?ray|ultrasonic|verify|certificat|\bcoc\b|pressure\s+test|leak\s+test|iso\s*2768|gd&t|tolerance|flatness|concentricity|perpendicularity|parallelism|runout|fit\s*:|h7|g6|f7|class\s+[23][ab])\b/.test(l)) {
+          return 'inspection';
+        }
+        if (/\b(feature|fillet|chamfer|bend|flange|rib|slot|pocket|cutout|boss|ear|tab|thread|tap|counterbore|countersink|weld|groove|knurl|keyway|o-?ring|sheet\s*metal|k-?factor|flatten\s+view|front\s+view|side\s+view|top\s+view|hole|arc|radius|dia\s*\d)\b/.test(l)) {
+          return 'feature';
+        }
+        return 'general';
+      },
+
+      categorizeNotes(spec) {
+        const groups = { feature: [], finish: [], inspection: [], general: [], covered: [] };
+        if (Array.isArray(spec.notes)) {
+          spec.notes.forEach(n => {
+            const s = String(n || '').trim();
+            if (!s) return;
+            groups[this.classifyNote(s, spec)].push(s);
+          });
+        }
+        if (spec.shape === 'RECTANGULAR' && Number(spec.fillet) > 0) {
+          groups.feature.push(`Edge fillet R${spec.fillet} mm (comment only; not applied automatically)`);
+        }
+        return groups;
+      },
+
+      getNotBuiltItems(spec) {
+        return this.categorizeNotes(spec).feature;
+      },
+
+      getDocumentedNotModelled(spec) {
+        const g = this.categorizeNotes(spec);
+        return [...g.finish, ...g.inspection, ...g.general];
+      },
       getFingerprint: computeSpecFingerprint,
       getExpectedMassKg: computeExpectedMassKg,
       getDefaultOpts() {
@@ -91,13 +162,17 @@
       genHeader(spec, opts) {
         const fp = computeSpecFingerprint(spec);
         const checksStr = (opts.checksPassed && opts.checksPassed.length) ? opts.checksPassed.join(', ') : 'Dimensions > 0';
+        const nb = this.getNotBuiltItems(spec);
+        const checksLine = nb.length > 0
+          ? `' Checks: ${checksStr} | NOT BUILT: ${nb.length} item(s) ignored`
+          : `' Checks Passed: ${checksStr}`;
         const lines = [
           `Option Explicit`,
           ``,
           `' ============================================================================`,
           `' SolidWorks VBA Macro: ${spec.title} (${spec.partNumber}, Rev ${spec.rev})`,
           `' Generated by SW MacroForge v${MACROFORGE_VERSION} | Fingerprint: ${fp}`,
-          `' Checks Passed: ${checksStr}`,
+          checksLine,
           `' NOTE: Review and test in a non-production SolidWorks part before use.`,
           `' ============================================================================`,
           ``
@@ -173,6 +248,10 @@
           `    swCustProp.Add3 "Date", swCustomInfoText, "${spec.date}", swCustomPropertyReplaceValue`
         ];
         if (spec.tolerance) lines.push(`    swCustProp.Add3 "ToleranceStandard", swCustomInfoText, "${spec.tolerance}", swCustomPropertyReplaceValue`);
+        const ng = this.categorizeNotes(spec);
+        if (ng.finish.length) lines.push(`    swCustProp.Add3 "FinishNotes", swCustomInfoText, "${ng.finish.join(' | ').replace(/"/g, '""')}", swCustomPropertyReplaceValue`);
+        if (ng.inspection.length) lines.push(`    swCustProp.Add3 "InspectionNotes", swCustomInfoText, "${ng.inspection.join(' | ').replace(/"/g, '""')}", swCustomPropertyReplaceValue`);
+        if (ng.general.length) lines.push(`    swCustProp.Add3 "GeneralNotes", swCustomInfoText, "${ng.general.join(' | ').replace(/"/g, '""')}", swCustomPropertyReplaceValue`);
         if (spec.notes && spec.notes.length) lines.push(`    swCustProp.Add3 "DesignNotes", swCustomInfoText, "${spec.notes.join(' | ').replace(/"/g, '""')}", swCustomPropertyReplaceValue`);
         lines.push(`    swCustProp.Add3 "GeneratorVersion", swCustomInfoText, "${MACROFORGE_VERSION}", swCustomPropertyReplaceValue`);
         lines.push(`    swCustProp.Add3 "SpecFingerprint", swCustomInfoText, "${computeSpecFingerprint(spec)}", swCustomPropertyReplaceValue`);
@@ -508,50 +587,58 @@
           if (spec.exportPdf) lines.push(`    swModel.SaveAs "${exportDir}${spec.partNumber}.PDF"`);
           lines.push(``);
         }
+        if (spec.edgeBreakChamfer || opts.edgeBreakChamfer) {
+          const rawC = spec.edgeBreakChamfer || opts.edgeBreakChamfer;
+          const cSize = (rawC === true) ? 0.5 : (typeof rawC === 'object' ? Number(rawC.size || 0.5) : Number(rawC));
+          const cAng = (typeof rawC === 'object' && rawC.angle) ? Number(rawC.angle) : 45;
+          if (cSize > 0) {
+            lines.push(`    ' --- EDGE-BREAK CHAMFER (${cSize} x ${cAng} deg on body edges) ---`);
+            lines.push(`    ' NOTE: Verify InsertFeatureChamfer option/type flags against a recorded macro in your SolidWorks version.`);
+            lines.push(`    currentStep = "Applying Edge-Break Chamfer (${cSize} x ${cAng} deg)"`);
+            lines.push(`    Dim edgeBreakSelCount As Long: edgeBreakSelCount = 0`);
+            lines.push(`    Dim ebBodies As Variant, ebBody As SldWorks.Body2, ebEdges As Variant, ebEdge As SldWorks.Edge`);
+            lines.push(`    Dim ebIdx As Long, ebEdgeIdx As Long`);
+            lines.push(`    swModel.ClearSelection2 True`);
+            lines.push(`    ebBodies = swPartDoc.GetBodies2(swBodyType_e.swSolidBody, True)`);
+            lines.push(`    If IsArray(ebBodies) Then`);
+            lines.push(`        For ebIdx = LBound(ebBodies) To UBound(ebBodies)`);
+            lines.push(`            Set ebBody = ebBodies(ebIdx)`);
+            lines.push(`            If Not ebBody Is Nothing Then`);
+            lines.push(`                ebEdges = ebBody.GetEdges`);
+            lines.push(`                If IsArray(ebEdges) Then`);
+            lines.push(`                    For ebEdgeIdx = LBound(ebEdges) To UBound(ebEdges)`);
+            lines.push(`                        Set ebEdge = ebEdges(ebEdgeIdx)`);
+            lines.push(`                        If Not ebEdge Is Nothing Then`);
+            lines.push(`                            If ebEdge.Select4(True, Nothing) Then edgeBreakSelCount = edgeBreakSelCount + 1`);
+            lines.push(`                        End If`);
+            lines.push(`                    Next ebEdgeIdx`);
+            lines.push(`                End If`);
+            lines.push(`            End If`);
+            lines.push(`        Next ebIdx`);
+            lines.push(`    End If`);
+            lines.push(`    If edgeBreakSelCount > 0 Then`);
+            lines.push(`        Dim swChFeat As SldWorks.Feature`);
+            lines.push(`        Set swChFeat = swFeatMgr.InsertFeatureChamfer(4, 1, ${cSize.toFixed(4)}# * MM_TO_M, (${cAng.toFixed(2)}# * PI / 180#), 0, 0, 0, 0)`);
+            lines.push(`        If Not swChFeat Is Nothing Then swChFeat.Name = "EdgeBreak_Chamfer"`);
+            lines.push(`    End If`);
+            lines.push(``);
+          }
+        }
         if (opts.instr) {
           lines.push(`    ' User Note: ${opts.instr}`);
           lines.push(``);
         }
-        const expX = spec.shape === 'CIRCULAR' ? spec.od : spec.width;
-        const expY = spec.shape === 'CIRCULAR' ? spec.od : spec.height;
+        const env = this.getExpectedEnvelope(spec);
+        const notBuilt = this.getNotBuiltItems(spec);
+        const docNotes = this.getDocumentedNotModelled(spec);
+        const fp = computeSpecFingerprint(spec);
         const isProf = spec.shape === 'PROFILE' && spec.profileGeom;
-        const pPlane = spec.plane || 'Front Plane';
-        const envTol = isProf ? '0.05' : '1#';
-        lines.push(`    ' --- REBUILD, SELF-CHECK & ZOOM ---`);
-        lines.push(`    currentStep = "Rebuilding Part & Zooming to Fit"`);
-        lines.push(`    swApp.SetUserPreferenceToggle swUserPreferenceToggle_e.swInputDimValOnCreate, prevDimPrompt`);
-        lines.push(`    swModel.ForceRebuild3 False`);
-        lines.push(`    swModel.ViewZoomtofit2`);
-        lines.push(`    Dim chkReport As String`);
-        lines.push(`    chkReport = "SW MacroForge v${MACROFORGE_VERSION} Build Report (${spec.partNumber})" & vbCrLf`);
-        lines.push(`    On Error Resume Next`);
-        lines.push(`    currentStep = "Self-Check: Bounding Box"`);
-        lines.push(`    Dim vBox As Variant, bx As Double, by As Double, bz As Double, boxU As Double, boxV As Double, boxT As Double`);
-        lines.push(`    vBox = swPartDoc.GetPartBox(True)`);
-        lines.push(`    If Err.Number = 0 And IsArray(vBox) Then`);
-        lines.push(`        bx = Abs(vBox(3) - vBox(0)) * 1000#: by = Abs(vBox(5) - vBox(2)) * 1000#: bz = Abs(vBox(4) - vBox(1)) * 1000#`);
-        if (isProf) {
-          if (pPlane === 'Top Plane') {
-            lines.push(`        boxU = bx: boxV = bz: boxT = by`);
-          } else if (pPlane === 'Right Plane') {
-            lines.push(`        boxU = bz: boxV = by: boxT = bx`);
-          } else {
-            lines.push(`        boxU = bx: boxV = by: boxT = bz`);
-          }
-          lines.push(`        chkReport = chkReport & "Envelope U: " & Format(boxU, "0.00") & " mm (Expected ${expX.toFixed(2)} mm) -> " & IIf(Abs(boxU - ${expX.toFixed(2)}) <= 0.05, "PASS", "FAIL") & vbCrLf`);
-          lines.push(`        chkReport = chkReport & "Envelope V: " & Format(boxV, "0.00") & " mm (Expected ${expY.toFixed(2)} mm) -> " & IIf(Abs(boxV - ${expY.toFixed(2)}) <= 0.05, "PASS", "FAIL") & vbCrLf`);
-          lines.push(`        chkReport = chkReport & "Thickness (${pPlane} Normal): " & Format(boxT, "0.00") & " mm (Expected ${spec.thk.toFixed(2)} mm) -> " & IIf(Abs(boxT - ${spec.thk.toFixed(2)}) <= 0.05, "PASS", "FAIL") & vbCrLf`);
-        } else {
-          lines.push(`        chkReport = chkReport & "Envelope X: " & Format(bx, "0.0") & " mm (Expected ${expX} mm) -> " & IIf(Abs(bx - ${expX}) < 1#, "PASS", "FAIL") & vbCrLf`);
-          lines.push(`        chkReport = chkReport & "Envelope Y: " & Format(by, "0.0") & " mm (Expected ${expY} mm) -> " & IIf(Abs(by - ${expY}) < 1#, "PASS", "FAIL") & vbCrLf`);
-          lines.push(`        chkReport = chkReport & "Thickness Z: " & Format(bz, "0.0") & " mm (Expected ${spec.thk} mm) -> " & IIf(Abs(bz - ${spec.thk}) < 0.5, "PASS", "FAIL") & vbCrLf`);
-        }
-        lines.push(`    Else`);
-        lines.push(`        chkReport = chkReport & "Bounding Box: WARN (" & Err.Description & ")" & vbCrLf`);
-        lines.push(`        Err.Clear`);
-        lines.push(`    End If`);
+        const envTol = isProf ? 0.05 : 1.0;
+        const envTolVba = isProf ? '0.05' : '1#';
         const expMass = computeExpectedMassKg(spec);
         const massTol = isProf ? Math.max(0.002, expMass * 0.01) : Math.max(0.05, expMass * 0.01);
+        const massDec = isProf ? 4 : 2;
+        const massFmt = isProf ? '0.0000' : '0.00';
         const expectedHoleFeats = [];
         if (isProf) {
           if (spec.holes && spec.holes.length > 0) expectedHoleFeats.push('Holes_Profile');
@@ -564,6 +651,56 @@
           if (spec.cbDia > 0 && spec.cbDepth > 0) expectedHoleFeats.push('Counterbore_Cuts');
         }
         const expectedCutFeats = expectedHoleFeats.length + (spec.pockets && spec.pockets.n ? 1 : 0);
+
+        const vbaEsc = (str) => String(str || '').replace(/"/g, '""').replace(/[\r\n]+/g, ' ');
+        const jsonNbExpr = notBuilt.length > 0
+          ? notBuilt.map(n => `"\\"" & JsonEsc("${vbaEsc(n)}") & "\\""`).join(' & ", " & ')
+          : '';
+        const jsonDocExpr = docNotes.length > 0
+          ? docNotes.map(n => `"\\"" & JsonEsc("${vbaEsc(n)}") & "\\""`).join(' & ", " & ')
+          : '';
+
+        lines.push(`    ' --- REBUILD, SELF-CHECK, REPORT.JSON & HTML ---`);
+        lines.push(`    currentStep = "Rebuilding Part & Zooming to Fit"`);
+        lines.push(`    swApp.SetUserPreferenceToggle swUserPreferenceToggle_e.swInputDimValOnCreate, prevDimPrompt`);
+        lines.push(`    swModel.ForceRebuild3 False`);
+        lines.push(`    swModel.ViewZoomtofit2`);
+        lines.push(`    Dim chkReport As String, jsonChecks As String, htmlRows As String, htmlFailRows As String`);
+        lines.push(`    Dim verdict As String, failCnt As Long, warnCnt As Long, ncCnt As Long`);
+        lines.push(`    Dim swVer As String, rptBase As String, jsonPath As String, htmlPath As String, tsIso As String`);
+        lines.push(`    Dim skStStr As String: skStStr = "NOT CHECKED"`);
+        lines.push(`    verdict = "PASS": failCnt = 0: warnCnt = 0: ncCnt = 0`);
+        lines.push(`    swVer = swApp.RevisionNumber`);
+        lines.push(`    tsIso = Format(Now, "yyyy-mm-dd\\Thh:nn:ss")`);
+        lines.push(`    chkReport = "SW MacroForge v${MACROFORGE_VERSION} Build Report (${spec.partNumber})" & vbCrLf`);
+        lines.push(`    On Error Resume Next`);
+
+        // Bounding Box with true SolidWorks GetPartBox order: [minX, minY, minZ, maxX, maxY, maxZ]
+        lines.push(`    currentStep = "Self-Check: Bounding Box (${env.plane})"`);
+        lines.push(`    Dim vBox As Variant, bx As Double, by As Double, bz As Double, stTmp As String`);
+        lines.push(`    vBox = swPartDoc.GetPartBox(True)`);
+        lines.push(`    If Err.Number = 0 And IsArray(vBox) Then`);
+        lines.push(`        bx = Abs(vBox(3) - vBox(0)) * 1000#: by = Abs(vBox(4) - vBox(1)) * 1000#: bz = Abs(vBox(5) - vBox(2)) * 1000#`);
+        lines.push(`        stTmp = IIf(Abs(bx - ${env.ex.toFixed(2)}) <= ${envTolVba}, "PASS", "FAIL")`);
+        lines.push(`        If stTmp = "FAIL" Then failCnt = failCnt + 1`);
+        lines.push(`        chkReport = chkReport & "Envelope X: " & Format(bx, "0.00") & " mm (Expected ${env.ex.toFixed(2)} mm) -> " & stTmp & vbCrLf`);
+        lines.push(`        Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "envelope.x", ${env.ex.toFixed(2)}, bx, ${envTol}, "mm", stTmp)`);
+        lines.push(`        stTmp = IIf(Abs(by - ${env.ey.toFixed(2)}) <= ${envTolVba}, "PASS", "FAIL")`);
+        lines.push(`        If stTmp = "FAIL" Then failCnt = failCnt + 1`);
+        lines.push(`        chkReport = chkReport & "Envelope Y: " & Format(by, "0.00") & " mm (Expected ${env.ey.toFixed(2)} mm) -> " & stTmp & vbCrLf`);
+        lines.push(`        Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "envelope.y", ${env.ey.toFixed(2)}, by, ${envTol}, "mm", stTmp)`);
+        lines.push(`        stTmp = IIf(Abs(bz - ${env.ez.toFixed(2)}) <= ${envTolVba}, "PASS", "FAIL")`);
+        lines.push(`        If stTmp = "FAIL" Then failCnt = failCnt + 1`);
+        lines.push(`        chkReport = chkReport & "Envelope Z: " & Format(bz, "0.00") & " mm (Expected ${env.ez.toFixed(2)} mm) -> " & stTmp & vbCrLf`);
+        lines.push(`        Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "envelope.z", ${env.ez.toFixed(2)}, bz, ${envTol}, "mm", stTmp)`);
+        lines.push(`    Else`);
+        lines.push(`        warnCnt = warnCnt + 1`);
+        lines.push(`        chkReport = chkReport & "Bounding Box: WARN (" & Err.Description & ")" & vbCrLf`);
+        lines.push(`        Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "envelope", 0, 0, ${envTol}, "mm", "WARN")`);
+        lines.push(`        Err.Clear`);
+        lines.push(`    End If`);
+
+        // Mass Properties
         lines.push(`    currentStep = "Self-Check: Mass Properties"`);
         lines.push(`    Dim mp As Object, swMass As Double, massStatus As String`);
         lines.push(`    Set mp = swModel.Extension.CreateMassProperty2()`);
@@ -572,23 +709,29 @@
           const expVol = spec.profileGeom.volumeMm3;
           const volTol = Math.max(10, expVol * 0.01);
           lines.push(`        Dim swVolMm3 As Double: swVolMm3 = mp.Volume * 1000000000#`);
-          lines.push(`        chkReport = chkReport & "Volume: " & Format(swVolMm3, "0.0") & " mm3 (Expected ${expVol.toFixed(1)} mm3, +/-1%) -> " & IIf(Abs(swVolMm3 - ${expVol.toFixed(1)}) <= ${volTol.toFixed(1)}, "PASS", "FAIL") & vbCrLf`);
+          lines.push(`        stTmp = IIf(Abs(swVolMm3 - ${expVol.toFixed(1)}) <= ${volTol.toFixed(1)}, "PASS", "FAIL")`);
+          lines.push(`        If stTmp = "FAIL" Then failCnt = failCnt + 1`);
+          lines.push(`        chkReport = chkReport & "Volume: " & Format(swVolMm3, "0.0") & " mm3 (Expected ${expVol.toFixed(1)} mm3, +/-1%) -> " & stTmp & vbCrLf`);
+          lines.push(`        Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "volume", ${expVol.toFixed(1)}, swVolMm3, ${volTol.toFixed(1)}, "mm3", stTmp)`);
         }
-        const massDec = isProf ? 4 : 2;
-        const massFmt = isProf ? '0.0000' : '0.00';
         lines.push(`        swMass = mp.Mass`);
         lines.push(`        If Abs(swMass - ${expMass.toFixed(massDec)}) <= ${massTol.toFixed(massDec)} Then`);
         lines.push(`            massStatus = "PASS"`);
         lines.push(`        ElseIf Not matAssigned Then`);
-        lines.push(`            massStatus = "WARN (check material)"`);
+        lines.push(`            massStatus = "WARN": warnCnt = warnCnt + 1`);
         lines.push(`        Else`);
-        lines.push(`            massStatus = "FAIL (check geometry or material)"`);
+        lines.push(`            massStatus = "FAIL": failCnt = failCnt + 1`);
         lines.push(`        End If`);
-        lines.push(`        chkReport = chkReport & "Mass: " & Format(swMass, "${massFmt}") & " kg (Expected ${expMass.toFixed(massDec)} kg, +/-1%) -> " & massStatus & vbCrLf`);
+        lines.push(`        chkReport = chkReport & "Mass: " & Format(swMass, "${massFmt}") & " kg (Expected ${expMass.toFixed(massDec)} kg, +/-1%) -> " & IIf(massStatus = "WARN", "WARN (check material)", massStatus) & vbCrLf`);
+        lines.push(`        Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "mass", ${expMass.toFixed(massDec)}, swMass, ${massTol.toFixed(massDec)}, "kg", massStatus)`);
         lines.push(`    Else`);
-        lines.push(`        chkReport = chkReport & "Mass: WARN (unavailable)" & vbCrLf`);
+        lines.push(`        ncCnt = ncCnt + 1`);
+        lines.push(`        chkReport = chkReport & "Mass: NOT CHECKED (unavailable)" & vbCrLf`);
+        lines.push(`        Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "mass", ${expMass.toFixed(massDec)}, 0, ${massTol.toFixed(massDec)}, "kg", "NOT CHECKED")`);
         lines.push(`        Err.Clear`);
         lines.push(`    End If`);
+
+        // Cut Feature Count & Hole Features
         lines.push(`    currentStep = "Self-Check: Hole Features & Cut Count"`);
         lines.push(`    Dim cutFeatCount As Long, fWalk As SldWorks.Feature`);
         lines.push(`    Set fWalk = swModel.FirstFeature`);
@@ -603,17 +746,23 @@
           lines.push(`        Set hf = swModel.FeatureByName(CStr(hNames(hIdx)))`);
           lines.push(`        If Not hf Is Nothing Then hFound = hFound + 1`);
           lines.push(`    Next hIdx`);
-          lines.push(`    If Err.Number = 0 Then`);
-          lines.push(`        chkReport = chkReport & "Hole Features: " & hFound & "/${expectedHoleFeats.length} -> " & IIf(hFound = ${expectedHoleFeats.length}, "PASS", "FAIL") & vbCrLf`);
-          lines.push(`    Else`);
-          lines.push(`        chkReport = chkReport & "Hole Features: WARN (" & Err.Description & ")" & vbCrLf: Err.Clear`);
-          lines.push(`    End If`);
+          lines.push(`    stTmp = IIf(hFound = ${expectedHoleFeats.length}, "PASS", "FAIL")`);
+          lines.push(`    If stTmp = "FAIL" Then failCnt = failCnt + 1`);
+          lines.push(`    chkReport = chkReport & "Hole Features: " & hFound & "/${expectedHoleFeats.length} -> " & stTmp & vbCrLf`);
+          lines.push(`    Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "features.holes", ${expectedHoleFeats.length}, hFound, 0, "count", stTmp)`);
         }
-        lines.push(`    chkReport = chkReport & "Cut Feature Count: " & cutFeatCount & " (Expected >= ${expectedCutFeats}) -> " & IIf(cutFeatCount >= ${expectedCutFeats}, "PASS", "FAIL") & vbCrLf`);
+        lines.push(`    stTmp = IIf(cutFeatCount >= ${expectedCutFeats}, "PASS", "FAIL")`);
+        lines.push(`    If stTmp = "FAIL" Then failCnt = failCnt + 1`);
+        lines.push(`    chkReport = chkReport & "Cut Feature Count: " & cutFeatCount & " (Expected >= ${expectedCutFeats}) -> " & stTmp & vbCrLf`);
+        lines.push(`    Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "features.cuts", ${expectedCutFeats}, cutFeatCount, 0, "count", stTmp)`);
+
         if (isProf) {
           lines.push(`    Dim fBaseChk As SldWorks.Feature: Set fBaseChk = swModel.FeatureByName("Base_Boss")`);
-          lines.push(`    chkReport = chkReport & "Base_Boss: " & IIf(Not fBaseChk Is Nothing, "PASS", "FAIL") & vbCrLf`);
-          lines.push(`    Dim skChkFeat As SldWorks.Feature, skObj As SldWorks.Sketch, skSt As Long, skStStr As String`);
+          lines.push(`    stTmp = IIf(Not fBaseChk Is Nothing, "PASS", "FAIL")`);
+          lines.push(`    If stTmp = "FAIL" Then failCnt = failCnt + 1`);
+          lines.push(`    chkReport = chkReport & "Base_Boss: " & stTmp & vbCrLf`);
+          lines.push(`    Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "features.baseBoss", 1, IIf(Not fBaseChk Is Nothing, 1, 0), 0, "bool", stTmp)`);
+          lines.push(`    Dim skChkFeat As SldWorks.Feature, skObj As SldWorks.Sketch, skSt As Long`);
           lines.push(`    Set skChkFeat = swModel.FeatureByName("Sketch_Profile")`);
           lines.push(`    If Not skChkFeat Is Nothing Then`);
           lines.push(`        Set skObj = skChkFeat.GetSpecificFeature2`);
@@ -629,7 +778,95 @@
           lines.push(`        End If`);
           lines.push(`    End If`);
         }
-        lines.push(`    chkReport = chkReport & "Material: " & IIf(matAssigned, "PASS", "WARN (not assigned)")`);
+
+        if (spec.edgeBreakChamfer || opts.edgeBreakChamfer) {
+          const rawC = spec.edgeBreakChamfer || opts.edgeBreakChamfer;
+          const cSize = (rawC === true) ? 0.5 : (typeof rawC === 'object' ? Number(rawC.size || 0.5) : Number(rawC));
+          if (cSize > 0) {
+            lines.push(`    Dim ebChkFeat As SldWorks.Feature`);
+            lines.push(`    If edgeBreakSelCount = 0 Then`);
+            lines.push(`        ncCnt = ncCnt + 1`);
+            lines.push(`        chkReport = chkReport & "Edge-Break Chamfer: NOT CHECKED (no body edges selected)" & vbCrLf`);
+            lines.push(`        Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "features.edgeBreakChamfer", 1, 0, 0, "bool", "NOT CHECKED")`);
+            lines.push(`    Else`);
+            lines.push(`        Set ebChkFeat = swModel.FeatureByName("EdgeBreak_Chamfer")`);
+            lines.push(`        If Not ebChkFeat Is Nothing Then`);
+            lines.push(`            If Not ebChkFeat.IsSuppressed Then`);
+            lines.push(`                chkReport = chkReport & "Edge-Break Chamfer: PASS" & vbCrLf`);
+            lines.push(`                Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "features.edgeBreakChamfer", 1, 1, 0, "bool", "PASS")`);
+            lines.push(`            Else`);
+            lines.push(`                failCnt = failCnt + 1`);
+            lines.push(`                chkReport = chkReport & "Edge-Break Chamfer: FAIL (suppressed)" & vbCrLf`);
+            lines.push(`                Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "features.edgeBreakChamfer", 1, 0, 0, "bool", "FAIL")`);
+            lines.push(`            End If`);
+            lines.push(`        Else`);
+            lines.push(`            failCnt = failCnt + 1`);
+            lines.push(`            chkReport = chkReport & "Edge-Break Chamfer: FAIL (feature missing)" & vbCrLf`);
+            lines.push(`            Call AppendReportRow(jsonChecks, htmlRows, htmlFailRows, "features.edgeBreakChamfer", 1, 0, 0, "bool", "FAIL")`);
+            lines.push(`        End If`);
+            lines.push(`    End If`);
+          }
+        }
+        // Material
+        lines.push(`    If matAssigned Then`);
+        lines.push(`        chkReport = chkReport & "Material: PASS" & vbCrLf`);
+        lines.push(`    Else`);
+        lines.push(`        warnCnt = warnCnt + 1`);
+        lines.push(`        chkReport = chkReport & "Material: WARN (not assigned)" & vbCrLf`);
+        lines.push(`    End If`);
+
+        // Not-built summary + Verdict
+        if (notBuilt.length > 0) {
+          lines.push(`    warnCnt = warnCnt + 1`);
+          lines.push(`    chkReport = chkReport & "NOT BUILT: ${notBuilt.length} item(s) ignored" & vbCrLf`);
+        }
+        lines.push(`    If failCnt > 0 Then`);
+        lines.push(`        verdict = "FAIL"`);
+        lines.push(`    ElseIf warnCnt > 0 Then`);
+        lines.push(`        verdict = "WARN"`);
+        lines.push(`    ElseIf ncCnt > 0 Then`);
+        lines.push(`        verdict = "NOT CHECKED"`);
+        lines.push(`    Else`);
+        lines.push(`        verdict = "PASS"`);
+        lines.push(`    End If`);
+
+        // Write report.json and report.html next to saved part, or %TEMP% if unsaved
+        lines.push(`    Dim pPath As String: pPath = swModel.GetPathName`);
+        lines.push(`    If pPath <> "" Then`);
+        lines.push(`        rptBase = Left$(pPath, InStrRev(pPath, ".") - 1)`);
+        lines.push(`    Else`);
+        lines.push(`        rptBase = Environ$("TEMP") & "\\SW_MacroForge_${vbaEsc(spec.partNumber)}"`);
+        lines.push(`    End If`);
+        lines.push(`    jsonPath = rptBase & "_report.json"`);
+        lines.push(`    htmlPath = rptBase & "_report.html"`);
+        lines.push(`    Dim jsonBody As String`);
+        lines.push(`    jsonBody = "{" & vbCrLf & _`);
+        lines.push(`        "  ""tool"": ""SW MacroForge""," & vbCrLf & _`);
+        lines.push(`        "  ""version"": ""${MACROFORGE_VERSION}""," & vbCrLf & _`);
+        lines.push(`        "  ""fingerprint"": ""${fp}""," & vbCrLf & _`);
+        lines.push(`        "  ""swVersion"": """ & JsonEsc(swVer) & """," & vbCrLf & _`);
+        lines.push(`        "  ""units"": ""mm""," & vbCrLf & _`);
+        lines.push(`        "  ""timestamp"": """ & tsIso & """," & vbCrLf & _`);
+        lines.push(`        "  ""spec"": { ""type"": ""${spec.shape}"", ""plane"": ""${env.plane}"", ""thk"": ${spec.thk}, ""partNumber"": ""${vbaEsc(spec.partNumber)}"", ""title"": ""${vbaEsc(spec.title)}"" }," & vbCrLf & _`);
+        lines.push(`        "  ""checks"": [" & jsonChecks & "]," & vbCrLf & _`);
+        lines.push(`        "  ""sketchState"": """ & JsonEsc(skStStr) & """," & vbCrLf & _`);
+        lines.push(`        "  ""notBuilt"": [" & ${jsonNbExpr ? jsonNbExpr : '""'} & "]," & vbCrLf & _`);
+        lines.push(`        "  ""documentedNotModelled"": [" & ${jsonDocExpr ? jsonDocExpr : '""'} & "]," & vbCrLf & _`);
+        lines.push(`        "  ""materialAssigned"": " & IIf(matAssigned, "true", "false") & "," & vbCrLf & _`);
+        lines.push(`        "  ""verdict"": """ & verdict & """" & vbCrLf & "}"`);
+        lines.push(`    Call WriteTextFile(jsonPath, jsonBody)`);
+        lines.push(`    Dim htmlBody As String`);
+        lines.push(`    htmlBody = "<!doctype html><html><head><meta charset='utf-8'><title>SW MacroForge Report</title>" & _`);
+        lines.push(`        "<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;color:#0f172a}" & _`);
+        lines.push(`        "table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #cbd5e1;padding:6px 10px;text-align:left;font-size:13px}" & _`);
+        lines.push(`        ".verdict{padding:12px 16px;border-radius:8px;font-weight:700;margin-bottom:14px}" & _`);
+        lines.push(`        ".PASS{background:#dcfce7;color:#166534}.FAIL{background:#fee2e2;color:#991b1b}.WARN{background:#fef3c7;color:#92400e}.NOTCHECKED{background:#e2e8f0;color:#334155}</style></head><body>" & _`);
+        lines.push(`        "<div class='verdict " & Replace(verdict, " ", "") & "'>Verdict: " & verdict & " &mdash; ${vbaEsc(spec.partNumber)} (v${MACROFORGE_VERSION}, FP ${fp})</div>" & _`);
+        lines.push(`        "<p><b>SolidWorks:</b> " & swVer & " | <b>Plane:</b> ${env.plane} | <b>Date:</b> " & tsIso & " | <b>Sketch:</b> " & skStStr & "</p>" & _`);
+        lines.push(`        "<table><thead><tr><th>Check</th><th>Expected</th><th>Measured</th><th>Tol</th><th>Unit</th><th>Status</th></tr></thead><tbody>" & htmlFailRows & htmlRows & "</tbody></table>" & _`);
+        lines.push(`        "<p><b>Not Built (features):</b> ${notBuilt.length} | <b>Documented, not modelled:</b> ${docNotes.length}</p></body></html>"`);
+        lines.push(`    Call WriteTextFile(htmlPath, htmlBody)`);
+        lines.push(`    chkReport = chkReport & vbCrLf & "Verdict: " & verdict & vbCrLf & "Report: " & jsonPath`);
         lines.push(`    On Error GoTo ${opts.useErr ? 'ErrHandler' : '0'}`);
         lines.push(`    MsgBox chkReport, vbInformation, "SW MacroForge v${MACROFORGE_VERSION}"`);
         lines.push(`    Exit Sub`);
@@ -648,6 +885,28 @@
         }
         lines.push(`End Sub`);
         lines.push(``);
+        lines.push(`Private Sub AppendReportRow(ByRef jAcc As String, ByRef hPass As String, ByRef hFail As String, idStr As String, expV As Double, measV As Double, tolV As Double, unitStr As String, st As String)`);
+        lines.push(`    Dim rowJ As String, rowH As String`);
+        lines.push(`    If jAcc <> "" Then jAcc = jAcc & ","`);
+        lines.push(`    rowJ = "{ ""id"": """ & JsonEsc(idStr) & """, ""expected"": " & Replace(Format(expV, "0.0000"), ",", ".") & ", ""measured"": " & Replace(Format(measV, "0.0000"), ",", ".") & ", ""tol"": " & Replace(Format(tolV, "0.0000"), ",", ".") & ", ""unit"": """ & JsonEsc(unitStr) & """, ""status"": """ & JsonEsc(st) & """ }"`);
+        lines.push(`    jAcc = jAcc & rowJ`);
+        lines.push(`    rowH = "<tr><td>" & idStr & "</td><td>" & Format(expV, "0.0000") & "</td><td>" & Format(measV, "0.0000") & "</td><td>" & Format(tolV, "0.0000") & "</td><td>" & unitStr & "</td><td class='" & Replace(st, " ", "") & "'>" & st & "</td></tr>"`);
+        lines.push(`    If st = "FAIL" Then hFail = hFail & rowH Else hPass = hPass & rowH`);
+        lines.push(`End Sub`);
+        lines.push(``);
+        lines.push(`Private Function JsonEsc(s As String) As String`);
+        lines.push(`    JsonEsc = Replace(Replace(Replace(Replace(s, "\\", "\\\\"), """", "\\"""), vbCr, " "), vbLf, " ")`);
+        lines.push(`End Function`);
+        lines.push(``);
+        lines.push(`Private Sub WriteTextFile(p As String, body As String)`);
+        lines.push(`    Dim ff As Integer`);
+        lines.push(`    On Error Resume Next`);
+        lines.push(`    ff = FreeFile`);
+        lines.push(`    Open p For Output As #ff`);
+        lines.push(`    Print #ff, body`);
+        lines.push(`    Close #ff`);
+        lines.push(`End Sub`);
+
         lines.push(`Private Function SelectRefPlaneByName(swM As SldWorks.ModelDoc2, pName As String) As Boolean`);
         lines.push(`    Dim f As SldWorks.Feature`);
         lines.push(`    swM.ClearSelection2 True`);

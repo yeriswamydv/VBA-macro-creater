@@ -147,7 +147,7 @@ const tests = [
       const fp2 = VbaGeneratorModule.getFingerprint(v.spec);
       assert.strictEqual(fp1, fp2);
       const code = VbaGeneratorModule.generate(v.spec, { macroType: 'part', useErr: true, useProps: true, useConvert: true, checksPassed: v.checksPassed });
-      assert.ok(code.includes('SW MacroForge v2.6.0'));
+      assert.ok(code.includes('SW MacroForge v2.7.0'));
       assert.ok(code.includes('GetPartBox(True)'));
       assert.ok(code.includes('CreateMassProperty2()'));
       assert.ok(code.includes('Expected '));
@@ -358,6 +358,284 @@ tests.push(
       });
     }
   }
+);
+
+tests.push(
+  {
+    name: 'v2.7.0: Per-plane envelope mapping (ex, ey, ez) and GetPartBox order',
+    fn: () => {
+      const base = { type: 'PROFILE', units: 'mm', thk: 50, points: [{x:0,y:0},{x:60,y:0},{x:60,y:75},{x:0,y:75}], holes: [] };
+      const fVal = ValidatorModule.normalizeAndValidate({ ...base, plane: 'Front Plane' }, 'JSON');
+      const tVal = ValidatorModule.normalizeAndValidate({ ...base, plane: 'Top Plane' }, 'JSON');
+      const rVal = ValidatorModule.normalizeAndValidate({ ...base, plane: 'Right Plane' }, 'JSON');
+      assert.strictEqual(fVal.ok && tVal.ok && rVal.ok, true);
+
+      const fEnv = VbaGeneratorModule.getExpectedEnvelope(fVal.spec);
+      assert.deepStrictEqual([fEnv.ex, fEnv.ey, fEnv.ez], [60, 75, 50]);
+      const tEnv = VbaGeneratorModule.getExpectedEnvelope(tVal.spec);
+      assert.deepStrictEqual([tEnv.ex, tEnv.ey, tEnv.ez], [60, 50, 75]);
+      const rEnv = VbaGeneratorModule.getExpectedEnvelope(rVal.spec);
+      assert.deepStrictEqual([rEnv.ex, rEnv.ey, rEnv.ez], [50, 75, 60]);
+
+      const code = VbaGeneratorModule.generate(fVal.spec);
+      assert.ok(code.includes('by = Abs(vBox(4) - vBox(1)) * 1000#'), 'by must use vBox(4) - vBox(1)');
+      assert.ok(code.includes('bz = Abs(vBox(5) - vBox(2)) * 1000#'), 'bz must use vBox(5) - vBox(2)');
+    }
+  },
+  {
+    name: 'v2.7.0: Macro emits report.json, report.html, 4 statuses, and notBuilt list',
+    fn: () => {
+      const specWithNotes = ValidatorModule.normalizeAndValidate({
+        title: 'sheet metal',
+        width: 206,
+        height: 120,
+        thk: 3,
+        fillet: 6,
+        shape: 'RECTANGULAR',
+        notes: ['FRONT VIEW - Top hole Dia 50', 'TOP VIEW - 4xR20']
+      }, 'JSON');
+      assert.strictEqual(specWithNotes.ok, true);
+      const nb = VbaGeneratorModule.getNotBuiltItems(specWithNotes.spec);
+      assert.strictEqual(nb.length, 3);
+      const code = VbaGeneratorModule.generate(specWithNotes.spec);
+      assert.ok(code.includes('_report.json'));
+      assert.ok(code.includes('_report.html'));
+      assert.ok(code.includes('""notBuilt"": ['));
+      assert.ok(code.includes('NOT BUILT: 3 item(s) ignored'));
+      assert.ok(code.includes('"PASS"'));
+      assert.ok(code.includes('"FAIL"'));
+      assert.ok(code.includes('"WARN"'));
+      assert.ok(code.includes('"NOT CHECKED"'));
+    }
+  },
+);
+
+tests.push(
+  {
+    name: 'v2.7.0: VBA lint check across all presets and T1-T6',
+    fn: () => {
+      function lintVba(code, label) {
+        const lines = code.split(/\r?\n/);
+        let ifDepth = 0;
+        let selDepth = 0;
+        let procName = null;
+        let declared = new Set();
+
+        lines.forEach((rawLine, idx) => {
+          const lineNo = idx + 1;
+          const trimmed = rawLine.trim();
+          if (!trimmed || trimmed.startsWith("'")) return;
+
+          // Strip inline comments outside quotes for structure checks
+          let inQ = false;
+          let quoteCount = 0;
+          let codeOnly = '';
+          for (let i = 0; i < rawLine.length; i++) {
+            const ch = rawLine[i];
+            if (ch === '"') {
+              quoteCount++;
+              inQ = !inQ;
+              codeOnly += ch;
+            } else if (ch === "'" && !inQ) {
+              break;
+            } else {
+              codeOnly += ch;
+            }
+          }
+
+          // 1. Odd number of quotes
+          assert.strictEqual(quoteCount % 2, 0, `[${label}:${lineNo}] Odd number of quotes: ${trimmed}`);
+
+          const c = codeOnly.trim();
+          // Track procedure boundaries for duplicate Dim checks
+          if (/^(?:Private\s+|Public\s+)?(?:Sub|Function)\s+(\w+)/i.test(c)) {
+            procName = RegExp.$1;
+            declared = new Set();
+          } else if (/^End\s+(?:Sub|Function)\b/i.test(c)) {
+            procName = null;
+            declared = new Set();
+          }
+
+          // 2. Duplicate Dim in same procedure (ignore lines with multiple ':' statements except scanning each segment)
+          const stmts = c.split(/:\s*(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+          for (const st of stmts) {
+            const stTrim = st.trim();
+            // Single-line If ... Then ... ElseIf check
+            if (/^If\b.*\bThen\b.+\bElseIf\b/i.test(stTrim)) {
+              assert.fail(`[${label}:${lineNo}] Single-line If...Then...ElseIf is invalid VBA: ${stTrim}`);
+            }
+
+            // Balanced If / End If
+            if (/^If\b.*\bThen$/i.test(stTrim)) {
+              ifDepth++;
+            } else if (/^End\s+If\b/i.test(stTrim)) {
+              ifDepth--;
+              assert.ok(ifDepth >= 0, `[${label}:${lineNo}] Unexpected End If`);
+            }
+
+            // Balanced Select Case / End Select
+            if (/^Select\s+Case\b/i.test(stTrim)) {
+              selDepth++;
+            } else if (/^End\s+Select\b/i.test(stTrim)) {
+              selDepth--;
+              assert.ok(selDepth >= 0, `[${label}:${lineNo}] Unexpected End Select`);
+            }
+
+            // Duplicate Dim declarations within a procedure
+            if (procName && /^Dim\s+/i.test(stTrim)) {
+              const declBody = stTrim.replace(/^Dim\s+/i, '');
+              declBody.split(',').forEach(part => {
+                const m = part.trim().match(/^([A-Za-z_]\w*)\b/);
+                if (m) {
+                  const v = m[1].toLowerCase();
+                  assert.ok(!declared.has(v), `[${label}:${lineNo}] Duplicate Dim "${m[1]}" in ${procName}`);
+                  declared.add(v);
+                }
+              });
+            }
+          }
+        });
+
+        assert.strictEqual(ifDepth, 0, `[${label}] Unbalanced If/End If (depth=${ifDepth})`);
+        assert.strictEqual(selDepth, 0, `[${label}] Unbalanced Select Case/End Select (depth=${selDepth})`);
+      }
+
+      const cases = [];
+      for (const [k, raw] of Object.entries(PRESETS)) {
+        const parsed = ParserModule.parseDesignData(raw);
+        assert.strictEqual(parsed.ok, true, `Preset ${k} failed parse`);
+        const val = ValidatorModule.normalizeAndValidate(parsed.data, parsed.format);
+        assert.strictEqual(val.ok, true, `Preset ${k} failed validate`);
+        cases.push([`PRESET:${k}`, val.spec]);
+      }
+
+      const extraProfiles = [
+        ['T2', { type: 'PROFILE', units: 'mm', plane: 'Front Plane', thk: 50, points: [{x:0,y:0,fillet:5},{x:60,y:0,fillet:5},{x:60,y:75,fillet:5},{x:0,y:75,fillet:5}], holes: [] }],
+        ['T3', { type: 'PROFILE', units: 'mm', plane: 'Front Plane', thk: 50, points: [{x:0,y:0,chamfer:5},{x:60,y:0,chamfer:5},{x:60,y:75,chamfer:5},{x:0,y:75,chamfer:5}], holes: [] }],
+        ['T4', { type: 'PROFILE', units: 'mm', plane: 'Front Plane', thk: 50, points: [{x:0,y:0},{x:60,y:0},{x:60,y:30},{x:30,y:30,fillet:5},{x:30,y:75},{x:0,y:75}], holes: [] }],
+        ['T5', { type: 'PROFILE', units: 'mm', plane: 'Front Plane', thk: 50, points: [{x:0,y:0},{x:60,y:0},{x:60,y:75},{x:0,y:75}], holes: [{x:30,y:37.5,dia:10}] }],
+        ['T6', { type: 'PROFILE', units: 'mm', plane: 'Front Plane', thk: 50, points: [{x:0,y:0},{x:60,y:0},{x:60,y:75},{x:45,y:75},{x:45,y:15},{x:30,y:15},{x:30,y:35},{x:15,y:35},{x:15,y:75},{x:0,y:75}], holes: [] }]
+      ];
+      for (const [label, obj] of extraProfiles) {
+        const val = ValidatorModule.normalizeAndValidate(obj, 'JSON');
+        assert.strictEqual(val.ok, true, `${label} failed validate`);
+        cases.push([label, val.spec]);
+      }
+
+      cases.forEach(([label, spec]) => {
+        const code = VbaGeneratorModule.generate(spec);
+        lintVba(code, label);
+        assert.ok(code.includes('yyyy-mm-dd\\Thh:nn:ss'), `[${label}] Missing escaped T in timestamp format`);
+        assert.ok(code.includes('.NOTCHECKED{'), `[${label}] Missing .NOTCHECKED CSS class`);
+      });
+    }
+  },
+);
+
+tests.push(
+  {
+    name: 'v2.7.0: Note classification separates feature NOT BUILT from documentedNotModelled',
+    fn: () => {
+      const val = ValidatorModule.normalizeAndValidate({
+        title: 'classified notes test',
+        width: 100,
+        height: 80,
+        thk: 10,
+        material: 'AL 6061-T6',
+        shape: 'RECTANGULAR',
+        notes: [
+          'Material: AL 6061-T6',
+          'Clear anodize finish, Ra 1.6',
+          'Inspect flatness per ISO 2768-mK',
+          'Pack individually in foam sleeve',
+          'Side tab cutout 20 mm wide'
+        ]
+      }, 'JSON');
+      assert.strictEqual(val.ok, true);
+      const cats = VbaGeneratorModule.categorizeNotes(val.spec);
+      assert.deepStrictEqual(cats.covered, ['Material: AL 6061-T6']);
+      assert.deepStrictEqual(cats.finish, ['Clear anodize finish, Ra 1.6']);
+      assert.deepStrictEqual(cats.inspection, ['Inspect flatness per ISO 2768-mK']);
+      assert.deepStrictEqual(cats.general, ['Pack individually in foam sleeve']);
+      assert.deepStrictEqual(cats.feature, ['Side tab cutout 20 mm wide']);
+
+      const nb = VbaGeneratorModule.getNotBuiltItems(val.spec);
+      assert.deepStrictEqual(nb, ['Side tab cutout 20 mm wide']);
+      const doc = VbaGeneratorModule.getDocumentedNotModelled(val.spec);
+      assert.strictEqual(doc.length, 3);
+
+      const code = VbaGeneratorModule.generate(val.spec);
+      assert.ok(code.includes('"FinishNotes"'));
+      assert.ok(code.includes('"InspectionNotes"'));
+      assert.ok(code.includes('"GeneralNotes"'));
+      assert.ok(code.includes('""documentedNotModelled"": ['));
+      assert.ok(code.includes('NOT BUILT: 1 item(s) ignored'));
+    }
+  },
+  {
+    name: 'v2.7.0: Edge-break chamfer passes through Parser -> Validator -> Generator with body edge selection & feature check',
+    fn: () => {
+      const flangeObj = JSON.parse(PRESETS.flange);
+      flangeObj.edgeBreakChamfer = true;
+      flangeObj.notes = [...(flangeObj.notes || []), 'BREAK ALL SHARP EDGES 0.5 x 45°'];
+
+      const parsed = ParserModule.parseDesignData(JSON.stringify(flangeObj));
+      assert.strictEqual(parsed.ok, true);
+      const val = ValidatorModule.normalizeAndValidate(parsed.data, parsed.format);
+      assert.strictEqual(val.ok, true);
+      assert.deepStrictEqual(val.spec.edgeBreakChamfer, { size: 0.5, angle: 45 });
+
+      const code = VbaGeneratorModule.generate(val.spec);
+      assert.ok(code.includes('GetBodies2(swBodyType_e.swSolidBody, True)'));
+      assert.ok(code.includes('GetEdges'));
+      assert.ok(code.includes('Select4(True, Nothing)'));
+      assert.ok(code.includes('InsertFeatureChamfer(4, 1, 0.5000# * MM_TO_M, (45.00# * PI / 180#)'));
+      assert.ok(code.includes('EdgeBreak_Chamfer'));
+      assert.ok(code.includes('IsSuppressed'));
+      assert.ok(code.includes('features.edgeBreakChamfer'));
+
+      // Covered when edgeBreakChamfer is enabled
+      const catsOn = VbaGeneratorModule.categorizeNotes(val.spec);
+      assert.ok(catsOn.covered.some(n => /BREAK ALL SHARP EDGES/i.test(n)));
+      assert.ok(!catsOn.feature.some(n => /BREAK ALL SHARP EDGES/i.test(n)));
+
+      // Reported as NOT BUILT (feature) when edgeBreakChamfer is absent
+      const flangeOff = JSON.parse(PRESETS.flange);
+      flangeOff.notes = [...(flangeOff.notes || []), 'BREAK ALL SHARP EDGES 0.5 x 45°'];
+      const valOff = ValidatorModule.normalizeAndValidate(flangeOff, 'JSON');
+      assert.strictEqual(valOff.ok, true);
+      const catsOff = VbaGeneratorModule.categorizeNotes(valOff.spec);
+      assert.ok(catsOff.feature.some(n => /BREAK ALL SHARP EDGES/i.test(n)));
+    }
+  },
+);
+
+tests.push(
+  {
+    name: 'v2.7.0: edgeBreakChamfer rejects negative, zero, bad angle, and oversized chamfers',
+    fn: () => {
+      const flangeBase = JSON.parse(PRESETS.flange);
+      const badCases = [
+        ['negative size', -1, /must be a number > 0/],
+        ['zero size', 0, /must be a number > 0/],
+        ['string value', 'bad', /must be true, false, a positive number/],
+        ['angle 0', { size: 0.5, angle: 0 }, /between 0° and 90°/],
+        ['angle 90', { size: 0.5, angle: 90 }, /between 0° and 90°/],
+        ['oversized 50 mm', 50, /exceeds max allowed/],
+        ['exceeds pocket floor/rib limit (10 mm)', 10, /exceeds max allowed/]
+      ];
+      for (const [label, ebVal, pat] of badCases) {
+        const obj = { ...flangeBase, edgeBreakChamfer: ebVal };
+        const res = ValidatorModule.normalizeAndValidate(obj, 'JSON');
+        assert.strictEqual(res.ok, false, `Expected rejection for ${label}`);
+        assert.ok(res.errors.some(e => pat.test(e)), `Expected ${pat} for ${label}, got: ${res.errors.join(' | ')}`);
+      }
+      // Small valid chamfer (0.5 mm) still passes
+      const okObj = { ...flangeBase, edgeBreakChamfer: 0.5 };
+      const okRes = ValidatorModule.normalizeAndValidate(okObj, 'JSON');
+      assert.strictEqual(okRes.ok, true, okRes.errors && okRes.errors.join(' | '));
+    }
+  },
 );
 
 let passed = 0;
